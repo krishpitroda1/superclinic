@@ -53,7 +53,7 @@ export default function ContactSection() {
                 </div>
                 <div>
                   <p className="text-xs text-slate-500 font-medium">WhatsApp / Sales Hotline</p>
-                  <p className="font-semibold text-slate-900">+1 (800) 555-CLINIC</p>
+                  <p className="font-semibold text-slate-900">+91-7016120398</p>
                 </div>
               </div>
 
@@ -62,8 +62,8 @@ export default function ContactSection() {
                   <MapPin className="w-5 h-5" />
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500 font-medium">Global Head Office</p>
-                  <p className="font-semibold text-slate-900">San Francisco, CA & Mumbai, India</p>
+                  <p className="text-xs text-slate-500 font-medium">Office Address</p>
+                  <p className="font-semibold text-slate-900">Ahmedabad, Gujarat, India</p>
                 </div>
               </div>
             </div>
@@ -120,7 +120,7 @@ export default function ContactSection() {
                     <input
                       type="tel"
                       required
-                      placeholder="+1 (555) 000-0000"
+                      placeholder="+91-7016120398"
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                       className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-teal-600"

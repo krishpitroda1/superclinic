@@ -20,9 +20,17 @@ export default function Footer() {
             <p className="text-slate-400 text-xs sm:text-sm leading-relaxed max-w-sm mb-4">
               Unified multi-tenant cloud software for Indian healthcare providers and retail pharmacies. Deploy independently as a Clinic HIS, standalone Pharmacy Store POS, or together with automated prescription QR dispensing.
             </p>
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              <span>Protected with Supabase PostgreSQL Row-Level Security</span>
+            <div className="space-y-1.5 text-xs text-slate-400">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>Protected with Supabase PostgreSQL Row-Level Security</span>
+              </div>
+              <p className="pt-1 text-slate-300">
+                📞 <strong className="text-white">+91-7016120398</strong> • ✉️ contact@superclinic.app
+              </p>
+              <p className="text-slate-400">
+                📍 Ahmedabad, Gujarat, India
+              </p>
             </div>
           </div>
 

@@ -1,23 +1,24 @@
 'use client';
 
 import React, { useState } from 'react';
-import { 
-  Stethoscope, 
-  Pill, 
-  ShieldCheck, 
-  ArrowRight, 
-  CheckCircle2, 
-  Activity, 
-  Zap, 
-  QrCode, 
-  AlertTriangle 
+import {
+  Stethoscope,
+  Pill,
+  ShieldCheck,
+  ArrowRight,
+  CheckCircle2,
+  Activity,
+  Zap,
+  QrCode,
+  AlertTriangle
 } from 'lucide-react';
 
 interface HeroProps {
   onOpenAuth: (defaultType?: 'clinic' | 'pharmacy') => void;
+  onOpenTrial: (defaultPlan?: 'clinic' | 'pharmacy' | 'suite') => void;
 }
 
-export default function Hero({ onOpenAuth }: HeroProps) {
+export default function Hero({ onOpenAuth, onOpenTrial }: HeroProps) {
   const [activePreview, setActivePreview] = useState<'clinic' | 'pharmacy'>('clinic');
 
   return (
@@ -46,14 +47,21 @@ export default function Hero({ onOpenAuth }: HeroProps) {
           </p>
 
           {/* CTA Buttons */}
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
+            <button
+              onClick={() => onOpenTrial('clinic')}
+              className="flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800 transition shadow-lg shadow-slate-900/20 hover:scale-[1.02] active:scale-[0.98]"
+            >
+              <span>Try Free for First 30 Days</span>
+              <ArrowRight className="w-4 h-4 text-emerald-400" />
+            </button>
+
             <button
               onClick={() => onOpenAuth('clinic')}
               className="flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-teal-600 text-white font-semibold text-sm hover:bg-teal-700 transition shadow-lg shadow-teal-600/25 hover:scale-[1.02] active:scale-[0.98]"
             >
               <Stethoscope className="w-4 h-4" />
-              <span>Launch Hospital / Clinic HIS</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>Hospital / Clinic Portal</span>
             </button>
 
             <button
@@ -61,24 +69,23 @@ export default function Hero({ onOpenAuth }: HeroProps) {
               className="flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-700 transition shadow-lg shadow-emerald-600/25 hover:scale-[1.02] active:scale-[0.98]"
             >
               <Pill className="w-4 h-4" />
-              <span>Launch Pharmacy Store POS</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>Pharmacy Store Portal</span>
             </button>
           </div>
 
-          {/* Security & Isolation Callouts */}
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-6 text-xs font-medium text-slate-500">
-            <div className="flex items-center gap-1.5">
+          {/* Security & Live Platform Metrics Strip */}
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-5 text-xs font-medium text-slate-600">
+            <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-full border border-slate-200 shadow-sm">
               <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>Supabase Multi-Tenant RLS</span>
+              <span><strong className="text-slate-900">1,420+</strong> Patients &amp; Stores Onboarded</span>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-full border border-slate-200 shadow-sm">
               <CheckCircle2 className="w-4 h-4 text-teal-600" />
-              <span>Zero Cross-DB Patient Leakage</span>
+              <span><strong className="text-slate-900">99.4%</strong> Rx &amp; Inventory Parity</span>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-full border border-slate-200 shadow-sm">
               <Zap className="w-4 h-4 text-amber-500" />
-              <span>Sub-Second Barcode Counter Checkout</span>
+              <span><strong className="text-slate-900">1-Tap</strong> WhatsApp Broadcasts &amp; Bookings</span>
             </div>
           </div>
         </div>
@@ -90,22 +97,20 @@ export default function Hero({ onOpenAuth }: HeroProps) {
             <div className="inline-flex p-1.5 rounded-2xl bg-slate-200/80 backdrop-blur border border-slate-300 shadow-inner">
               <button
                 onClick={() => setActivePreview('clinic')}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
-                  activePreview === 'clinic'
+                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${activePreview === 'clinic'
                     ? 'bg-white text-teal-700 shadow-md scale-[1.02]'
                     : 'text-slate-600 hover:text-slate-900'
-                }`}
+                  }`}
               >
                 <Stethoscope className="w-4 h-4 text-teal-600" />
                 <span>Clinic HIS: Live Queue & EMR</span>
               </button>
               <button
                 onClick={() => setActivePreview('pharmacy')}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
-                  activePreview === 'pharmacy'
+                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${activePreview === 'pharmacy'
                     ? 'bg-white text-emerald-700 shadow-md scale-[1.02]'
                     : 'text-slate-600 hover:text-slate-900'
-                }`}
+                  }`}
               >
                 <Pill className="w-4 h-4 text-emerald-600" />
                 <span>Pharmacy Store: Stock, Expiry & Billing</span>
@@ -122,8 +127,8 @@ export default function Hero({ onOpenAuth }: HeroProps) {
                 <div className="w-3 h-3 rounded-full bg-amber-500" />
                 <div className="w-3 h-3 rounded-full bg-emerald-500" />
                 <span className="ml-3 text-xs font-mono text-slate-400">
-                  {activePreview === 'clinic' 
-                    ? 'https://superclinic.app/clinic?tenant=apollo-hospital' 
+                  {activePreview === 'clinic'
+                    ? 'https://superclinic.app/clinic?tenant=apollo-hospital'
                     : 'https://superclinic.app/pharmacy?tenant=apex-care-pharmacy'}
                 </span>
               </div>
@@ -155,7 +160,7 @@ export default function Hero({ onOpenAuth }: HeroProps) {
                         <Activity className="w-3.5 h-3.5 text-amber-600" />
                         Avg Wait: 10 min
                       </span>
-                      <button 
+                      <button
                         onClick={() => onOpenAuth('clinic')}
                         className="px-3.5 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 transition"
                       >
@@ -219,7 +224,7 @@ export default function Hero({ onOpenAuth }: HeroProps) {
                       <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
                         All Indian Brands Stocked
                       </span>
-                      <button 
+                      <button
                         onClick={() => onOpenAuth('pharmacy')}
                         className="px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition"
                       >

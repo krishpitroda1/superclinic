@@ -19,95 +19,95 @@ import {
   ArrowLeft, 
   LogOut, 
   QrCode, 
-  Send,
   History,
   Building2,
-  ArrowRight
+  ArrowRight,
+  FlaskConical,
+  Wallet,
+  Calendar,
+  Activity,
+  Share2,
+  Timer
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { Patient } from '@/types';
-
-interface QueueItem {
-  id: string;
-  token: number;
-  name: string;
-  age: number;
-  gender: string;
-  mrn: string;
-  phone: string;
-  reason: string;
-  is_emergency: boolean;
-  status: 'waiting' | 'in_consultation' | 'completed';
-}
-
-interface CompletedConsultation {
-  id: string;
-  token: number;
-  name: string;
-  mrn: string;
-  age: number;
-  gender: string;
-  phone: string;
-  diagnosis: string;
-  icd10: string;
-  medications: Array<{ name: string; dosage: string; frequency: string; duration: string; instructions?: string }>;
-  advice: string;
-  feeAmount: number;
-  feeStatus: 'paid_in_cabin' | 'pending_at_desk' | 'paid_at_desk';
-  paymentMethod?: string;
-  completedAt: string;
-  dispenseTokenId: string;
-}
-
-const DEFAULT_LOBBY_QUEUE: QueueItem[] = [
-  { id: 'q-1', token: 1, name: 'Priya Sharma', age: 34, gender: 'F', mrn: 'MRN-2026-01', phone: '+91 98765 43210', reason: 'Severe Chest Discomfort & Palpitations', is_emergency: true, status: 'waiting' },
-  { id: 'q-2', token: 2, name: 'Rajesh Kumar', age: 52, gender: 'M', mrn: 'MRN-2026-02', phone: '+91 98111 22334', reason: 'Type 2 Diabetes Routine Follow-up', is_emergency: false, status: 'waiting' },
-  { id: 'q-3', token: 3, name: 'Amit Verma', age: 29, gender: 'M', mrn: 'MRN-2026-03', phone: '+91 99222 33445', reason: 'Seasonal Viral Fever & Bodyache', is_emergency: false, status: 'waiting' }
-];
-
-const DEFAULT_CONSULT_HISTORY: CompletedConsultation[] = [
-  {
-    id: 'hist-1',
-    token: 101,
-    name: 'Sunita Patel',
-    mrn: 'MRN-2026-00',
-    age: 45,
-    gender: 'F',
-    phone: '+91 97654 32100',
-    diagnosis: 'Essential Hypertension',
-    icd10: 'I10',
-    medications: [
-      { name: 'Telma 40 (Telmisartan)', dosage: '40mg', frequency: '1-0-0', duration: '30 days', instructions: 'Morning after breakfast' }
-    ],
-    advice: 'Low sodium diet, brisk walk 30 mins daily.',
-    feeAmount: 500,
-    feeStatus: 'paid_in_cabin',
-    paymentMethod: 'UPI',
-    completedAt: 'Today at 09:45 AM',
-    dispenseTokenId: 'tok-ap-9912401'
-  }
-];
+import {
+  QueueItem,
+  CompletedConsultation,
+  VitalsSnapshot,
+  LabOrder,
+  DoctorReferral,
+  StaffAttendanceRow,
+  SalaryCashbookEntry,
+  BroadcastLogItem,
+  CLINIC_BRANCHES,
+  APPOINTMENT_TIME_SLOTS,
+  INDIAN_LAB_TESTS,
+  DEFAULT_LOBBY_QUEUE,
+  DEFAULT_CONSULT_HISTORY,
+  DEFAULT_LAB_ORDERS,
+  DEFAULT_REFERRALS,
+  DEFAULT_STAFF_ATTENDANCE,
+  DEFAULT_SALARY_CASHBOOK
+} from '@/lib/clinicDefaults';
+import {
+  LabManagementPanel,
+  ReferralsLedgerPanel,
+  HRAttendanceCashbookPanel,
+  WhatsAppBroadcastPanel,
+  FinancialReportsTallyPanel
+} from '@/components/ClinicAdminPanels';
 
 export default function ClinicDashboard() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'queue' | 'emr' | 'prescribe' | 'history' | 'billing' | 'broadcast' | 'reports'>('queue');
+  const [activeTab, setActiveTab] = useState<'queue' | 'emr' | 'prescribe' | 'history' | 'billing' | 'lab' | 'referrals' | 'hr' | 'broadcast' | 'reports'>('queue');
   
   // Organization Context from Session
   const [tenantInfo, setTenantInfo] = useState({
+    tenantId: '11111111-1111-1111-1111-111111111111',
     name: 'Apollo Multi-Speciality Hospital',
     doctorName: 'Dr. Rajesh Sharma, MD',
     role: 'doctor'
   });
+  const [activeBranch, setActiveBranch] = useState<string>(CLINIC_BRANCHES[0]);
 
   // State
   const [patients, setPatients] = useState<Patient[]>([]);
   const [activeConsultPatient, setActiveConsultPatient] = useState<QueueItem | null>(null);
+  const [emrSearch, setEmrSearch] = useState('');
 
   // Active Reception Lobby Queue (Patients waiting for Doctor)
   const [lobbyQueue, setLobbyQueue] = useState<QueueItem[]>(DEFAULT_LOBBY_QUEUE);
+  const [queueViewMode, setQueueViewMode] = useState<'queue' | 'schedule'>('queue');
+  const [showBookModal, setShowBookModal] = useState(false);
+  const [apptPatientName, setApptPatientName] = useState('');
+  const [apptPhone, setApptPhone] = useState('+91-7016120398');
+  const [apptTimeSlot, setApptTimeSlot] = useState(APPOINTMENT_TIME_SLOTS[3]);
+  const [apptReason, setApptReason] = useState('General OPD Consultation');
+  const [apptSendWhatsapp, setApptSendWhatsapp] = useState(true);
+  const [bookingSuccessBanner, setBookingSuccessBanner] = useState<string | null>(null);
 
   // Consultation History (Completed Consultations)
   const [consultHistory, setConsultHistory] = useState<CompletedConsultation[]>(DEFAULT_CONSULT_HISTORY);
+
+  // Doctor Cabin: 1-Click Timer, Vitals, Lab Orders & Rx
+  const [timerRunning, setTimerRunning] = useState(false);
+  const [consultElapsedSec, setConsultElapsedSec] = useState(0);
+  const [patientVitals, setPatientVitals] = useState<VitalsSnapshot>({
+    bp: '122/80',
+    pulse: '76',
+    tempF: '98.6',
+    spo2: '99',
+    weightKg: '68'
+  });
+  const [selectedCabinLabIds, setSelectedCabinLabIds] = useState<string[]>([]);
+
+  // Enterprise Modules State
+  const [labOrders, setLabOrders] = useState<LabOrder[]>(DEFAULT_LAB_ORDERS);
+  const [referrals, setReferrals] = useState<DoctorReferral[]>(DEFAULT_REFERRALS);
+  const [staffList, setStaffList] = useState<StaffAttendanceRow[]>(DEFAULT_STAFF_ATTENDANCE);
+  const [cashbook, setCashbook] = useState<SalaryCashbookEntry[]>(DEFAULT_SALARY_CASHBOOK);
+  const [broadcastLogs, setBroadcastLogs] = useState<BroadcastLogItem[]>([]);
 
   // Doctor Prescription Form State
   const [rxDiagnosis, setRxDiagnosis] = useState('Acute Upper Respiratory Tract Infection (Viral Pharyngitis)');
@@ -128,9 +128,14 @@ export default function ClinicDashboard() {
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [activePrintRecord, setActivePrintRecord] = useState<CompletedConsultation | null>(null);
 
-  // WhatsApp Broadcast state
-  const [broadcastMsg, setBroadcastMsg] = useState('Dr. Sharma is attending to an emergency patient. Scheduled OPD appointments are running ~25 minutes delayed. Thank you for your patience.');
-  const [broadcastSent, setBroadcastSent] = useState(false);
+  // Consultation Timer Effect
+  useEffect(() => {
+    if (!timerRunning) return;
+    const interval = setInterval(() => {
+      setConsultElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [timerRunning]);
 
   // Synchronize state across tabs and local storage
   const broadcastSync = (queue: QueueItem[], history: CompletedConsultation[]) => {
@@ -151,15 +156,20 @@ export default function ClinicDashboard() {
     }
   };
 
-  // Switch role between Doctor and Receptionist
-  const handleSwitchRole = (newRole: 'doctor' | 'receptionist') => {
+  // Switch role between Doctor, Receptionist, and Clinic Admin
+  const handleSwitchRole = (newRole: 'doctor' | 'receptionist' | 'clinic_admin') => {
     const updatedTenant = {
       ...tenantInfo,
       role: newRole,
-      doctorName: newRole === 'doctor' ? 'Dr. Rajesh Sharma, MD' : 'Priya (Reception Desk)'
+      doctorName:
+        newRole === 'doctor'
+          ? 'Dr. Rajesh Sharma, MD'
+          : newRole === 'clinic_admin'
+          ? 'Vikram Mehta (Clinic Admin)'
+          : 'Priya (Reception Desk)'
     };
     setTenantInfo(updatedTenant);
-    if (newRole === 'receptionist' && activeTab === 'prescribe') {
+    if (newRole !== 'doctor' && activeTab === 'prescribe') {
       setActiveTab('queue');
     }
     const rawSession = localStorage.getItem('superclinic_session');
@@ -189,11 +199,12 @@ export default function ClinicDashboard() {
         currentRole = parsed.role || 'doctor';
         currentTenant = parsed.tenant_name || 'Apollo Multi-Speciality Hospital';
         setTenantInfo({
+          tenantId: parsed.tenant_id || '11111111-1111-1111-1111-111111111111',
           name: currentTenant,
           doctorName: parsed.full_name || (currentRole === 'doctor' ? 'Dr. Rajesh Sharma, MD' : 'Priya (Reception Desk)'),
           role: currentRole
         });
-        if (currentRole === 'receptionist' && activeTab === 'prescribe') {
+        if (currentRole !== 'doctor' && activeTab === 'prescribe') {
           setActiveTab('queue');
         }
       } catch (e) {
@@ -293,20 +304,67 @@ export default function ClinicDashboard() {
       age: 30,
       gender: 'M',
       mrn: `MRN-2026-0${nextToken}`,
-      phone: '+91 98000 11223',
+      phone: '+91-7016120398',
       reason: 'General Consultation',
       is_emergency: false,
-      status: 'waiting'
+      status: 'waiting',
+      timeSlot: APPOINTMENT_TIME_SLOTS[nextToken % APPOINTMENT_TIME_SLOTS.length],
+      branch: activeBranch,
+      whatsappConfirmed: true
     };
     const updatedQueue = [...lobbyQueue, newEntry];
     setLobbyQueue(updatedQueue);
     broadcastSync(updatedQueue, consultHistory);
   };
 
+  // Book Scheduled Appointment with Time Slot + WhatsApp Confirmation
+  const handleBookAppointment = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!apptPatientName.trim()) return;
+
+    const nextToken = lobbyQueue.length + consultHistory.length + 1;
+    const newEntry: QueueItem = {
+      id: `appt-${Date.now()}`,
+      token: nextToken,
+      name: apptPatientName.trim(),
+      age: 34,
+      gender: 'M',
+      mrn: `MRN-2026-${nextToken}`,
+      phone: apptPhone.trim() || '+91-7016120398',
+      reason: apptReason.trim() || 'OPD Consultation',
+      is_emergency: false,
+      status: 'waiting',
+      timeSlot: apptTimeSlot,
+      branch: activeBranch,
+      whatsappConfirmed: apptSendWhatsapp
+    };
+    const updatedQueue = [...lobbyQueue, newEntry];
+    setLobbyQueue(updatedQueue);
+    broadcastSync(updatedQueue, consultHistory);
+    setBookingSuccessBanner(
+      `Booked Token #${nextToken} for ${newEntry.name} at ${apptTimeSlot} (${activeBranch})${apptSendWhatsapp ? ' • WhatsApp Confirmation Sent!' : ''}`
+    );
+    setApptPatientName('');
+    setShowBookModal(false);
+  };
+
   // Doctor starts consulting patient
   const handleStartConsult = (item: QueueItem) => {
     setActiveConsultPatient(item);
+    setConsultElapsedSec(0);
+    setTimerRunning(true);
+    setSelectedCabinLabIds([]);
     setActiveTab('prescribe');
+  };
+
+  // Share Prescription Summary over WhatsApp
+  const handleShareWhatsAppRx = (rec: CompletedConsultation) => {
+    const medsText = rec.medications.map((m) => `• ${m.name} (${m.frequency}, ${m.duration})`).join('\n');
+    const msg = encodeURIComponent(
+      `*${tenantInfo.name}* (${activeBranch})\nDigital Prescription for *${rec.name}* (${rec.mrn})\nDiagnosis: ${rec.diagnosis} [${rec.icd10}]\n\n*Medicines:*\n${medsText}\n\nAdvice: ${rec.advice}\nPharmacy QR Token: ${rec.dispenseTokenId}`
+    );
+    const digits = (rec.phone || '+917016120398').replace(/\D/g, '');
+    window.open(`https://wa.me/${digits}?text=${msg}`, '_blank');
   };
 
   // Doctor finishes consultation and opens Fee Routing Modal
@@ -327,6 +385,24 @@ export default function ClinicDashboard() {
     const targetPatient = activeConsultPatient || lobbyQueue[0];
     if (!targetPatient) return;
 
+    setTimerRunning(false);
+    const orderedTestNames = INDIAN_LAB_TESTS.filter((t) => selectedCabinLabIds.includes(t.id)).map((t) => t.name);
+
+    // Create lab orders if doctor selected any investigations inside cabin
+    if (selectedCabinLabIds.length > 0) {
+      const newOrders: LabOrder[] = INDIAN_LAB_TESTS.filter((t) => selectedCabinLabIds.includes(t.id)).map((t) => ({
+        id: `ord-${Date.now()}-${t.id}`,
+        patientName: targetPatient.name,
+        patientMrn: targetPatient.mrn,
+        testName: t.name,
+        priceInr: t.priceInr,
+        status: 'ordered',
+        resultSummary: 'Ordered from Doctor Cabin • Pending sample collection',
+        orderedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      }));
+      setLabOrders((prev) => [...newOrders, ...prev]);
+    }
+
     const fakeTokenId = 'IND-RX-' + Math.floor(10000000 + Math.random() * 90000000);
     const newRecord: CompletedConsultation = {
       id: `consult-${Date.now()}`,
@@ -344,7 +420,11 @@ export default function ClinicDashboard() {
       feeStatus: collectionType === 'cabin' ? 'paid_in_cabin' : 'pending_at_desk',
       paymentMethod: collectionType === 'cabin' ? cabinPaymentMethod : undefined,
       completedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      dispenseTokenId: fakeTokenId
+      dispenseTokenId: fakeTokenId,
+      vitals: { ...patientVitals },
+      consultDurationSec: consultElapsedSec || 180,
+      orderedLabs: orderedTestNames,
+      branch: activeBranch
     };
 
     // 1. ADD to Consultation History
@@ -359,6 +439,8 @@ export default function ClinicDashboard() {
 
     // Reset active patient and close modal
     setActiveConsultPatient(null);
+    setConsultElapsedSec(0);
+    setSelectedCabinLabIds([]);
     setShowFeeRoutingModal(false);
 
     // Show Printable Rx Modal
@@ -411,34 +493,57 @@ export default function ClinicDashboard() {
         </div>
 
         {/* Right Status & Hospital Switcher */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Multi-Location Branch Switcher */}
+          <select
+            value={activeBranch}
+            onChange={(e) => setActiveBranch(e.target.value)}
+            aria-label="Select Clinic Branch"
+            className="bg-slate-800 text-teal-300 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none"
+          >
+            {CLINIC_BRANCHES.map((branch) => (
+              <option key={branch} value={branch}>{branch}</option>
+            ))}
+          </select>
+
           {/* Quick Role Switcher Toggle */}
           <div className="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700 text-xs">
             <button
               type="button"
               onClick={() => handleSwitchRole('doctor')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 ${
+              className={`px-2.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1 ${
                 tenantInfo.role === 'doctor'
                   ? 'bg-teal-500 text-slate-950 shadow'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              <span>👨‍⚕️ Doctor View</span>
+              <span>👨‍⚕️ Doctor</span>
             </button>
             <button
               type="button"
               onClick={() => handleSwitchRole('receptionist')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 ${
+              className={`px-2.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1 ${
                 tenantInfo.role === 'receptionist'
                   ? 'bg-teal-500 text-slate-950 shadow'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              <span>📋 Receptionist View</span>
+              <span>📋 Reception</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchRole('clinic_admin')}
+              className={`px-2.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1 ${
+                tenantInfo.role === 'clinic_admin'
+                  ? 'bg-teal-500 text-slate-950 shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <span>⚙️ Admin</span>
             </button>
           </div>
 
-          <div className="hidden sm:flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
+          <div className="hidden xl:flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span className="text-slate-300">Lobby: <strong className="text-white">{lobbyQueue.length} Waiting</strong></span>
           </div>
@@ -546,13 +651,46 @@ export default function ClinicDashboard() {
           </button>
 
           <button
+            onClick={() => setActiveTab('lab')}
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
+              activeTab === 'lab' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <FlaskConical className="w-4 h-4 text-blue-600" />
+            <span>Lab Catalog &amp; Reports</span>
+            <span className="ml-auto text-[10px] bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full font-mono">
+              {labOrders.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('referrals')}
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
+              activeTab === 'referrals' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <Users className="w-4 h-4 text-purple-600" />
+            <span>Referrals &amp; Commission</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('hr')}
+            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
+              activeTab === 'hr' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <Wallet className="w-4 h-4 text-amber-600" />
+            <span>HR Attendance &amp; Cashbook</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('broadcast')}
             className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
               activeTab === 'broadcast' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
             }`}
           >
-            <MessageSquare className="w-4 h-4 text-teal-600" />
-            <span>WhatsApp Delay Alerts</span>
+            <MessageSquare className="w-4 h-4 text-emerald-600" />
+            <span>WhatsApp Broadcasts</span>
           </button>
 
           <button
@@ -562,35 +700,137 @@ export default function ClinicDashboard() {
             }`}
           >
             <BarChart3 className="w-4 h-4 text-teal-600" />
-            <span>OPD Revenue & Analytics (₹)</span>
+            <span>Analytics &amp; Tally Export</span>
           </button>
         </aside>
 
         {/* Center Content Viewport */}
         <main className="flex-1 p-6 overflow-y-auto">
           
-          {/* TAB 1: RECEPTION LOBBY QUEUE */}
+          {/* TAB 1: RECEPTION LOBBY QUEUE & SMART APPOINTMENTS */}
           {activeTab === 'queue' && (
             <div className="space-y-6 max-w-5xl">
               <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
                 <div>
-                  <h2 className="text-xl font-extrabold text-slate-900">Reception Lobby Queue</h2>
+                  <h2 className="text-xl font-extrabold text-slate-900">Reception Lobby &amp; Smart Appointments</h2>
                   <p className="text-xs text-slate-500 mt-1">
-                    Patients waiting for consultation. Once the doctor finishes, they are automatically removed and moved to History!
+                    Branch: <strong>{activeBranch}</strong> • Time-slot scheduling, vertical calendar view, &amp; instant doctor sync.
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setQueueViewMode('queue')}
+                      className={`px-3 py-1.5 rounded-lg font-bold transition ${
+                        queueViewMode === 'queue' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+                      }`}
+                    >
+                      Queue Board
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQueueViewMode('schedule')}
+                      className={`px-3 py-1.5 rounded-lg font-bold transition ${
+                        queueViewMode === 'schedule' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+                      }`}
+                    >
+                      Vertical Schedule
+                    </button>
+                  </div>
+
+                  <button
+                    onClick={() => setShowBookModal(true)}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white font-semibold text-xs hover:bg-slate-800 transition"
+                  >
+                    <Calendar className="w-4 h-4 text-teal-400" />
+                    <span>Book Slot</span>
+                  </button>
+
                   <button
                     onClick={handleAddWalkIn}
                     className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 text-white font-semibold text-xs hover:bg-teal-700 transition"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>Register Walk-In Patient</span>
+                    <span>Walk-In</span>
                   </button>
                 </div>
               </div>
 
-              {/* Queue List Table */}
+              {bookingSuccessBanner && (
+                <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center justify-between">
+                  <span className="flex items-center gap-2">
+                    <CheckCircle className="w-4 h-4 text-emerald-600" />
+                    <span>{bookingSuccessBanner}</span>
+                  </span>
+                  <button onClick={() => setBookingSuccessBanner(null)} className="text-emerald-700 font-bold hover:underline">
+                    Dismiss
+                  </button>
+                </div>
+              )}
+
+              {queueViewMode === 'schedule' ? (
+                /* Vertical Daily Time-Slot Schedule View */
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+                  <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                    <span className="font-bold text-xs uppercase tracking-wider text-slate-600">
+                      Vertical OPD Time-Slot Schedule ({activeBranch})
+                    </span>
+                    <span className="text-xs text-slate-500">15-min Slot Cadence</span>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {APPOINTMENT_TIME_SLOTS.map((slot) => {
+                      const slotPatient = lobbyQueue.find((q) => q.timeSlot === slot);
+                      return (
+                        <div key={slot} className="p-3.5 flex items-center justify-between gap-4 hover:bg-slate-50">
+                          <div className="flex items-center gap-4">
+                            <span className="w-24 text-xs font-mono font-bold text-teal-800 bg-teal-50 px-2.5 py-1.5 rounded-lg border border-teal-200 text-center">
+                              {slot}
+                            </span>
+                            {slotPatient ? (
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-bold text-sm text-slate-900">{slotPatient.name}</span>
+                                  <span className="text-[10px] font-mono bg-slate-100 px-2 py-0.5 rounded">Token #{slotPatient.token}</span>
+                                  {slotPatient.whatsappConfirmed && (
+                                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                                      WhatsApp Confirmed
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-slate-500">{slotPatient.reason} • {slotPatient.phone}</p>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-slate-400 italic">Available Slot</span>
+                            )}
+                          </div>
+                          {!slotPatient ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setApptTimeSlot(slot);
+                                setShowBookModal(true);
+                              }}
+                              className="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 transition"
+                            >
+                              + Book {slot}
+                            </button>
+                          ) : tenantInfo.role === 'doctor' ? (
+                            <button
+                              type="button"
+                              onClick={() => handleStartConsult(slotPatient)}
+                              className="px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-bold hover:bg-teal-700 transition"
+                            >
+                              Consult
+                            </button>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+              /* Queue List Table */
               <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
                 <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
                   <span className="font-bold text-xs uppercase tracking-wider text-slate-600">Active Waiting Patients ({lobbyQueue.length})</span>
@@ -619,10 +859,20 @@ export default function ClinicDashboard() {
                           </div>
 
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <h4 className="font-bold text-sm text-slate-900">{item.name}</h4>
                               <span className="text-xs text-slate-500">({item.age}y / {item.gender})</span>
                               <span className="text-[10px] font-mono text-teal-700 bg-teal-50 px-2 py-0.5 rounded">{item.mrn}</span>
+                              {item.timeSlot && (
+                                <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
+                                  Slot: {item.timeSlot}
+                                </span>
+                              )}
+                              {item.whatsappConfirmed && (
+                                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                                  WA Sent
+                                </span>
+                              )}
                               {item.is_emergency && (
                                 <span className="px-2 py-0.5 rounded-full bg-rose-200 text-rose-800 text-[10px] font-bold flex items-center gap-1">
                                   <AlertTriangle className="w-3 h-3 text-rose-700" />
@@ -663,6 +913,7 @@ export default function ClinicDashboard() {
                   )}
                 </div>
               </div>
+              )}
             </div>
           )}
 
@@ -698,16 +949,90 @@ export default function ClinicDashboard() {
                 <div>
                   <h2 className="text-xl font-extrabold text-slate-900">Doctor Cabin Workstation</h2>
                   <p className="text-xs text-slate-500 mt-1">
-                    ICD-10 Diagnostic validator + Dual Fee Collection (Cabin vs Admin Desk).
+                    1-Click Consult Timer + Vitals + ICD-10 Prescriptions + Lab Investigations + Dual Fee Routing.
                   </p>
                 </div>
-                <div className="bg-teal-50 px-4 py-2 rounded-xl border border-teal-200 text-right">
-                  <span className="text-xs font-bold text-teal-800">
-                    Patient: {activeConsultPatient ? activeConsultPatient.name : (lobbyQueue[0]?.name || 'Priya Sharma')}
-                  </span>
-                  <p className="text-[11px] text-teal-600">
-                    {activeConsultPatient ? `${activeConsultPatient.mrn} • Token #${activeConsultPatient.token}` : (lobbyQueue[0] ? `${lobbyQueue[0].mrn} • Token #${lobbyQueue[0].token}` : 'No queue patient')}
-                  </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  {/* 1-Click Consultation Timer */}
+                  <button
+                    type="button"
+                    onClick={() => setTimerRunning((r) => !r)}
+                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 transition ${
+                      timerRunning
+                        ? 'bg-rose-50 border-rose-300 text-rose-800'
+                        : 'bg-slate-900 border-slate-900 text-white'
+                    }`}
+                  >
+                    <Timer className="w-4 h-4" />
+                    <span className="font-mono">
+                      {String(Math.floor(consultElapsedSec / 60)).padStart(2, '0')}:{String(consultElapsedSec % 60).padStart(2, '0')}
+                    </span>
+                    <span>{timerRunning ? 'Pause Timer' : 'Start Consult Timer'}</span>
+                  </button>
+
+                  <div className="bg-teal-50 px-4 py-2 rounded-xl border border-teal-200 text-right">
+                    <span className="text-xs font-bold text-teal-800">
+                      Patient: {activeConsultPatient ? activeConsultPatient.name : (lobbyQueue[0]?.name || 'Priya Sharma')}
+                    </span>
+                    <p className="text-[11px] text-teal-600">
+                      {activeConsultPatient ? `${activeConsultPatient.mrn} • Token #${activeConsultPatient.token}` : (lobbyQueue[0] ? `${lobbyQueue[0].mrn} • Token #${lobbyQueue[0].token}` : 'No queue patient')}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Patient Vitals Check Bar */}
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                  <Activity className="w-4 h-4 text-teal-600" />
+                  <span>Live Patient Vitals Snapshot</span>
+                </h3>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">BP (mmHg)</label>
+                    <input
+                      type="text"
+                      value={patientVitals.bp}
+                      onChange={(e) => setPatientVitals({ ...patientVitals, bp: e.target.value })}
+                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">Pulse (bpm)</label>
+                    <input
+                      type="text"
+                      value={patientVitals.pulse}
+                      onChange={(e) => setPatientVitals({ ...patientVitals, pulse: e.target.value })}
+                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">Temp (°F)</label>
+                    <input
+                      type="text"
+                      value={patientVitals.tempF}
+                      onChange={(e) => setPatientVitals({ ...patientVitals, tempF: e.target.value })}
+                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">SpO2 (%)</label>
+                    <input
+                      type="text"
+                      value={patientVitals.spo2}
+                      onChange={(e) => setPatientVitals({ ...patientVitals, spo2: e.target.value })}
+                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">Weight (kg)</label>
+                    <input
+                      type="text"
+                      value={patientVitals.weightKg}
+                      onChange={(e) => setPatientVitals({ ...patientVitals, weightKg: e.target.value })}
+                      className="w-full px-3 py-1.5 rounded-lg border border-slate-200 font-bold"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -806,6 +1131,37 @@ export default function ClinicDashboard() {
                   </div>
                 </div>
 
+                {/* Order Diagnostic Lab Investigations */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-2">
+                    Order Diagnostic Lab Tests (Optional)
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {INDIAN_LAB_TESTS.slice(0, 6).map((test) => {
+                      const active = selectedCabinLabIds.includes(test.id);
+                      return (
+                        <button
+                          key={test.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedCabinLabIds((prev) =>
+                              prev.includes(test.id) ? prev.filter((id) => id !== test.id) : [...prev, test.id]
+                            )
+                          }
+                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                            active
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {active ? '✓ ' : '+ '}
+                          {test.name} (₹{test.priceInr})
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {/* Advice */}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Doctor Advice / Dietary Instructions</label>
@@ -889,6 +1245,14 @@ export default function ClinicDashboard() {
                           )}
 
                           <button
+                            onClick={() => handleShareWhatsAppRx(rec)}
+                            className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold flex items-center gap-1 hover:bg-emerald-700 transition"
+                          >
+                            <Share2 className="w-3 h-3" />
+                            <span>WhatsApp Rx</span>
+                          </button>
+
+                          <button
                             onClick={() => {
                               setActivePrintRecord(rec);
                               setShowPrintModal(true);
@@ -896,7 +1260,7 @@ export default function ClinicDashboard() {
                             className="px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold flex items-center gap-1 hover:bg-slate-800 transition"
                           >
                             <Printer className="w-3 h-3" />
-                            <span>Print Rx</span>
+                            <span>Print / PDF</span>
                           </button>
                         </div>
                       </div>
@@ -975,15 +1339,17 @@ export default function ClinicDashboard() {
           {/* TAB 5: PATIENT EMR */}
           {activeTab === 'emr' && (
             <div className="space-y-6 max-w-5xl">
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-extrabold text-slate-900">Patient EMR Records</h2>
+                  <h2 className="text-xl font-extrabold text-slate-900">Patient EMR &amp; Diagnostic Lab Directory</h2>
                   <p className="text-xs text-slate-500 mt-1">Live from Supabase `patients` table (Row-Level Security isolated).</p>
                 </div>
                 <div className="relative">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                   <input
                     type="text"
+                    value={emrSearch}
+                    onChange={(e) => setEmrSearch(e.target.value)}
                     placeholder="Search name, MRN, phone..."
                     className="pl-9 pr-4 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-teal-600 w-64"
                   />
@@ -992,7 +1358,19 @@ export default function ClinicDashboard() {
 
               {/* Patient Cards */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {patients.map((p) => (
+                {patients
+                  .filter(
+                    (p) =>
+                      !emrSearch ||
+                      p.name.toLowerCase().includes(emrSearch.toLowerCase()) ||
+                      p.mrn.toLowerCase().includes(emrSearch.toLowerCase()) ||
+                      p.phone.includes(emrSearch)
+                  )
+                  .map((p) => {
+                    const patientLabReports = labOrders.filter(
+                      (l) => l.patientMrn === p.mrn || l.patientName === p.name
+                    );
+                    return (
                   <div key={p.id} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition">
                     <div className="flex items-start justify-between">
                       <div>
@@ -1037,7 +1415,8 @@ export default function ClinicDashboard() {
                               phone: p.phone,
                               reason: 'EMR Patient Visit',
                               is_emergency: false,
-                              status: 'waiting'
+                              status: 'waiting',
+                              branch: activeBranch
                             };
                             const updatedQueue = [...lobbyQueue, newEntry];
                             setLobbyQueue(updatedQueue);
@@ -1062,89 +1441,184 @@ export default function ClinicDashboard() {
                         <p className="font-semibold text-slate-800">{p.phone}</p>
                       </div>
                     </div>
+
+                    {patientLabReports.length > 0 && (
+                      <div className="mt-3 pt-3 border-t border-slate-100 text-[11px] space-y-1">
+                        <span className="font-bold text-blue-700 uppercase">Diagnostic Reports ({patientLabReports.length}):</span>
+                        {patientLabReports.map((lr) => (
+                          <p key={lr.id} className="text-slate-600">
+                            • <strong>{lr.testName}</strong>: {lr.resultSummary}
+                          </p>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                ))}
+                    );
+                  })}
               </div>
             </div>
           )}
 
-          {/* TAB 6: WHATSAPP BROADCAST */}
+          {/* TAB 6: LAB CATALOG & DIAGNOSTIC REPORTS */}
+          {activeTab === 'lab' && (
+            <LabManagementPanel
+              tenantId={tenantInfo.tenantId}
+              labTests={INDIAN_LAB_TESTS}
+              labOrders={labOrders}
+              onAddLabOrder={(order) => setLabOrders((prev) => [order, ...prev])}
+              onUpdateOrderStatus={(id, status, resultSummary) =>
+                setLabOrders((prev) =>
+                  prev.map((o) => (o.id === id ? { ...o, status, resultSummary } : o))
+                )
+              }
+              lobbyQueue={lobbyQueue}
+              patients={patients}
+            />
+          )}
+
+          {/* TAB 7: DOCTOR REFERRALS & COMMISSION LEDGER */}
+          {activeTab === 'referrals' && (
+            <ReferralsLedgerPanel
+              tenantId={tenantInfo.tenantId}
+              referrals={referrals}
+              onAddReferral={(r) => setReferrals((prev) => [r, ...prev])}
+              onSettleReferral={(id) =>
+                setReferrals((prev) =>
+                  prev.map((r) => (r.id === id ? { ...r, payoutStatus: 'paid' } : r))
+                )
+              }
+            />
+          )}
+
+          {/* TAB 8: HR ATTENDANCE, SHIFTS & SALARY CASHBOOK */}
+          {activeTab === 'hr' && (
+            <HRAttendanceCashbookPanel
+              tenantId={tenantInfo.tenantId}
+              staffList={staffList}
+              onUpdateAttendance={(id, status) =>
+                setStaffList((prev) => prev.map((s) => (s.id === id ? { ...s, status } : s)))
+              }
+              cashbook={cashbook}
+              onAddCashbookEntry={(entry) => setCashbook((prev) => [entry, ...prev])}
+            />
+          )}
+
+          {/* TAB 9: WHATSAPP BROADCAST */}
           {activeTab === 'broadcast' && (
-            <div className="space-y-6 max-w-4xl">
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-                <h2 className="text-xl font-extrabold text-slate-900">WhatsApp Broadcast & Delay Announcements</h2>
-                <p className="text-xs text-slate-500 mt-1">
-                  Alert waiting patients on WhatsApp when doctor appointments are delayed due to emergency consults.
-                </p>
-              </div>
-
-              <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4 shadow-sm">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Delay Announcement Message</label>
-                  <textarea
-                    rows={3}
-                    value={broadcastMsg}
-                    onChange={(e) => setBroadcastMsg(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-teal-600 font-medium"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-500">Recipients: <strong>{lobbyQueue.length} Patients currently in Lobby</strong></span>
-                  <button
-                    onClick={() => setBroadcastSent(true)}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 transition"
-                  >
-                    <Send className="w-4 h-4" />
-                    <span>Send WhatsApp Broadcast</span>
-                  </button>
-                </div>
-
-                {broadcastSent && (
-                  <div className="p-4 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 text-xs flex items-center gap-2">
-                    <CheckCircle className="w-4 h-4 text-teal-600" />
-                    <span>WhatsApp broadcast dispatched successfully to Meta Cloud API queue!</span>
-                  </div>
-                )}
-              </div>
-            </div>
+            <WhatsAppBroadcastPanel
+              tenantId={tenantInfo.tenantId}
+              lobbyQueue={lobbyQueue}
+              patients={patients}
+              broadcastLogs={broadcastLogs}
+              onAddLog={(log) => setBroadcastLogs((prev) => [log, ...prev])}
+            />
           )}
 
-          {/* TAB 7: REPORTS */}
+          {/* TAB 10: REPORTS & TALLY ERP EXPORT */}
           {activeTab === 'reports' && (
-            <div className="space-y-6 max-w-5xl">
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-                <h2 className="text-xl font-extrabold text-slate-900">OPD Revenue & Footfall Reports (₹ INR)</h2>
-                <p className="text-xs text-slate-500 mt-1">Daily revenue aggregations and doctor consultation metrics.</p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-                  <span className="text-xs text-slate-500 font-bold uppercase">Today&apos;s OPD Revenue</span>
-                  <h3 className="text-2xl font-black text-slate-900 mt-1">₹{consultHistory.length * 500}</h3>
-                  <p className="text-[11px] text-emerald-600 font-bold mt-1">₹500 / consult average</p>
-                </div>
-
-                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-                  <span className="text-xs text-slate-500 font-bold uppercase">Total Consultations Today</span>
-                  <h3 className="text-2xl font-black text-slate-900 mt-1">{consultHistory.length} Completed</h3>
-                  <p className="text-[11px] text-teal-600 font-bold mt-1">{lobbyQueue.length} still in lobby</p>
-                </div>
-
-                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-                  <span className="text-xs text-slate-500 font-bold uppercase">Payment Mode Split</span>
-                  <div className="text-xs mt-2 space-y-1">
-                    <div className="flex justify-between"><span>UPI QR:</span> <strong>75%</strong></div>
-                    <div className="flex justify-between"><span>Cash:</span> <strong>20%</strong></div>
-                    <div className="flex justify-between"><span>Card:</span> <strong>5%</strong></div>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <FinancialReportsTallyPanel
+              tenantName={tenantInfo.name}
+              activeBranch={activeBranch}
+              consultHistory={consultHistory}
+              labOrders={labOrders}
+              referrals={referrals}
+              cashbook={cashbook}
+            />
           )}
 
         </main>
       </div>
+
+      {/* BOOK TIME-SLOT APPOINTMENT MODAL */}
+      {showBookModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="border-b border-slate-100 pb-3">
+              <span className="text-[10px] font-bold text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-full uppercase">
+                Smart Time-Slot Booking
+              </span>
+              <h3 className="text-lg font-extrabold text-slate-900 mt-1">Book OPD Appointment</h3>
+              <p className="text-xs text-slate-500">Branch: {activeBranch}</p>
+            </div>
+
+            <form onSubmit={handleBookAppointment} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Patient Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={apptPatientName}
+                  onChange={(e) => setApptPatientName(e.target.value)}
+                  placeholder="e.g. Rohan Mehta"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">WhatsApp / Phone</label>
+                  <input
+                    type="tel"
+                    required
+                    value={apptPhone}
+                    onChange={(e) => setApptPhone(e.target.value)}
+                    placeholder="+91-7016120398"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Select Time Slot</label>
+                  <select
+                    value={apptTimeSlot}
+                    onChange={(e) => setApptTimeSlot(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
+                  >
+                    {APPOINTMENT_TIME_SLOTS.map((slot) => (
+                      <option key={slot} value={slot}>{slot}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Chief Complaint / Reason</label>
+                <input
+                  type="text"
+                  value={apptReason}
+                  onChange={(e) => setApptReason(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={apptSendWhatsapp}
+                  onChange={(e) => setApptSendWhatsapp(e.target.checked)}
+                  className="rounded text-emerald-600"
+                />
+                <span>Send Instant WhatsApp Booking Confirmation</span>
+              </label>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowBookModal(false)}
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold"
+                >
+                  Confirm Booking
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* REQUIREMENT 6: DOCTOR FEE COLLECTION ROUTING DIALOG */}
       {showFeeRoutingModal && (
@@ -1254,7 +1728,9 @@ export default function ClinicDashboard() {
             <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
               <div>
                 <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight">{tenantInfo.name}</h3>
-                <p className="text-xs text-slate-500">OPD Consultation & Healthcare Center • Tel: +91 (800) 555-CLINIC</p>
+                <p className="text-xs text-slate-500">
+                  {activeBranch} • Ahmedabad, Gujarat, India • Tel: +91-7016120398
+                </p>
                 <p className="text-xs text-teal-700 font-bold mt-0.5">{tenantInfo.doctorName} (MCI Reg # IND-2026-99)</p>
               </div>
               <div className="text-right">
@@ -1320,7 +1796,7 @@ export default function ClinicDashboard() {
             </div>
 
             {/* Action Buttons */}
-            <div className="mt-6 flex justify-end gap-3">
+            <div className="mt-6 flex flex-wrap justify-end gap-3">
               <button
                 onClick={() => setShowPrintModal(false)}
                 className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50"
@@ -1328,11 +1804,18 @@ export default function ClinicDashboard() {
                 Close
               </button>
               <button
+                onClick={() => handleShareWhatsAppRx(activePrintRecord)}
+                className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 flex items-center gap-1.5"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Share via WhatsApp</span>
+              </button>
+              <button
                 onClick={() => window.print()}
                 className="px-5 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold hover:bg-teal-700 flex items-center gap-1.5"
               >
                 <Printer className="w-4 h-4" />
-                <span>Print Prescription</span>
+                <span>Print / Save PDF</span>
               </button>
             </div>
           </div>

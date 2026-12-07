@@ -9,7 +9,7 @@ export default function FAQSection() {
   const faqs = [
     {
       q: 'Can I purchase and use the Pharmacy Store software without buying the Clinic software?',
-      a: 'Yes, 100%! We sell the Standalone Pharmacy Store POS directly to retail chemist and pharmacy shop owners for ₹2,499/month. You can manage stock of all 30+ Indian essential medicines (Dolo, Augmentin, Pan-40, etc.), batch numbers, expiry warnings, walk-in cash/UPI sales in ₹ INR, and monthly turnover charts completely independently with zero clinic dependency.'
+      a: 'Yes, 100%! We sell the Standalone Pharmacy Store POS directly to retail chemist and pharmacy shop owners starting at ₹800/month (₹720/month billed annually with 10% off), and your first 30 days are completely free. Clinic plans start from just ₹500/month. You can manage stock of all 30+ Indian essential medicines (Dolo, Augmentin, Pan-40, etc.), batch numbers, expiry warnings, walk-in cash/UPI sales in ₹ INR, and monthly turnover charts completely independently.'
     },
     {
       q: 'How does the prescription fulfillment bridge work between clinics and pharmacies?',
@@ -36,7 +36,7 @@ export default function FAQSection() {
   return (
     <section id="faq" className="py-24 bg-slate-50 border-t border-slate-200">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        
+
         <div className="text-center mb-14">
           <div className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-600 uppercase tracking-widest mb-2">
             <HelpCircle className="w-4 h-4" />
@@ -64,9 +64,8 @@ export default function FAQSection() {
                 >
                   <span>{faq.q}</span>
                   <ChevronDown
-                    className={`w-5 h-5 text-slate-400 shrink-0 transition-transform duration-200 ${
-                      isOpen ? 'rotate-180 text-teal-600' : ''
-                    }`}
+                    className={`w-5 h-5 text-slate-400 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180 text-teal-600' : ''
+                      }`}
                   />
                 </button>
                 {isOpen && (

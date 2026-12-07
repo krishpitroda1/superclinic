@@ -14,7 +14,11 @@ import {
   Boxes, 
   Calendar, 
   Zap,
-  CheckCircle2
+  CheckCircle2,
+  FlaskConical,
+  Users,
+  Wallet,
+  Building2
 } from 'lucide-react';
 
 export default function FeaturesShowcase() {
@@ -133,9 +137,49 @@ export default function FeaturesShowcase() {
               <div className="w-10 h-10 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center mb-4">
                 <BarChart3 className="w-5 h-5" />
               </div>
-              <h3 className="text-lg font-bold text-slate-900 mb-2">Clinic Financial Reports</h3>
+              <h3 className="text-lg font-bold text-slate-900 mb-2">Clinic Analytics &amp; Tally Export</h3>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Real-time aggregations for daily revenue, payment method breakdowns (Cash vs. UPI vs. Card), and doctor patient visit metrics.
+                Real-time daily revenue, doctor consultation metrics, dues tracking, and 1-click Tally ERP accounting XML/CSV export.
+              </p>
+            </div>
+
+            <div className="p-6 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:shadow-lg transition">
+              <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center mb-4">
+                <FlaskConical className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 mb-2">Lab Catalog &amp; Investigation Reports</h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Pre-configured Indian diagnostic test catalog (CBC, HbA1c, Lipid Profile, TSH) with instant sample tracking and EMR report summaries.
+              </p>
+            </div>
+
+            <div className="p-6 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:shadow-lg transition">
+              <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center mb-4">
+                <Users className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 mb-2">Doctor Referrals &amp; Commission Ledger</h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Track referring specialists, auto-calculate referral commission percentages in ₹ INR, and settle payouts cleanly.
+              </p>
+            </div>
+
+            <div className="p-6 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:shadow-lg transition">
+              <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center mb-4">
+                <Wallet className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 mb-2">HR Attendance &amp; Salary Cashbook</h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Daily staff shift rosters, attendance check-in (Present/Half-Day/Leave), and salary/advance cashbook payouts.
+              </p>
+            </div>
+
+            <div className="p-6 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:shadow-lg transition md:col-span-2">
+              <div className="w-10 h-10 rounded-xl bg-slate-200 text-slate-800 flex items-center justify-center mb-4">
+                <Building2 className="w-5 h-5" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 mb-2">Multi-Location Practice Branches &amp; Smart Time-Slot Scheduling</h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Manage multiple clinic branches from one admin account, book appointments via time-slot dropdowns, view vertical daily schedules, and dispatch automated WhatsApp booking confirmations.
               </p>
             </div>
           </div>

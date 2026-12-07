@@ -2,16 +2,16 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { 
-  X, 
-  ArrowRight, 
-  ShieldCheck, 
-  Lock, 
-  Building2, 
-  Stethoscope, 
-  Pill, 
-  PlusCircle, 
-  User, 
+import {
+  X,
+  ArrowRight,
+  ShieldCheck,
+  Lock,
+  Building2,
+  Stethoscope,
+  Pill,
+  PlusCircle,
+  User,
   Mail,
   CheckCircle2
 } from 'lucide-react';
@@ -20,6 +20,7 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   defaultType?: 'clinic' | 'pharmacy';
+  onSwitchToTrial?: () => void;
 }
 
 const REGISTERED_HOSPITALS = [
@@ -35,7 +36,7 @@ const REGISTERED_PHARMACIES = [
   { id: 'pharm-apollo-ret', name: 'Apollo Pharmacy Retail Store', city: 'Bangalore', type: 'pharmacy' },
 ];
 
-export default function AuthModal({ isOpen, onClose, defaultType = 'clinic' }: AuthModalProps) {
+export default function AuthModal({ isOpen, onClose, defaultType = 'clinic', onSwitchToTrial }: AuthModalProps) {
   const router = useRouter();
   const [tenantType, setTenantType] = useState<'clinic' | 'pharmacy'>(defaultType);
   const [selectedTenantId, setSelectedTenantId] = useState<string>(
@@ -75,7 +76,7 @@ export default function AuthModal({ isOpen, onClose, defaultType = 'clinic' }: A
 
     const activeTenantList = tenantType === 'clinic' ? REGISTERED_HOSPITALS : REGISTERED_PHARMACIES;
     const selectedObj = activeTenantList.find(t => t.id === selectedTenantId);
-    const tenantName = isRegisteringNew 
+    const tenantName = isRegisteringNew
       ? (customTenantName || (tenantType === 'clinic' ? 'New Healthcare Clinic' : 'New Pharmacy Store'))
       : (selectedObj?.name || (tenantType === 'clinic' ? 'Apollo Multi-Speciality Hospital' : 'Apex Care Pharmacy Store'));
 
@@ -106,7 +107,7 @@ export default function AuthModal({ isOpen, onClose, defaultType = 'clinic' }: A
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
       <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden relative max-h-[95vh] overflow-y-auto">
-        
+
         {/* Close Button */}
         <button
           onClick={onClose}
@@ -133,9 +134,8 @@ export default function AuthModal({ isOpen, onClose, defaultType = 'clinic' }: A
             <button
               type="button"
               onClick={() => handleTenantTypeChange('clinic')}
-              className={`py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition ${
-                tenantType === 'clinic' ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className={`py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition ${tenantType === 'clinic' ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
             >
               <Stethoscope className="w-4 h-4 text-teal-600" />
               <span>Hospital / Clinic</span>
@@ -143,9 +143,8 @@ export default function AuthModal({ isOpen, onClose, defaultType = 'clinic' }: A
             <button
               type="button"
               onClick={() => handleTenantTypeChange('pharmacy')}
-              className={`py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition ${
-                tenantType === 'pharmacy' ? 'bg-white text-emerald-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className={`py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition ${tenantType === 'pharmacy' ? 'bg-white text-emerald-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
             >
               <Pill className="w-4 h-4 text-emerald-600" />
               <span>Pharmacy Store</span>
@@ -155,7 +154,7 @@ export default function AuthModal({ isOpen, onClose, defaultType = 'clinic' }: A
 
         {/* Form */}
         <form onSubmit={handleAuthenticate} className="p-6 space-y-4">
-          
+
           {/* Step 1: Select Organization / Store */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
@@ -200,26 +199,32 @@ export default function AuthModal({ isOpen, onClose, defaultType = 'clinic' }: A
           {/* Step 2: Role Selector */}
           <div>
             <label className="block text-xs font-bold text-slate-800 mb-1.5">Select Role</label>
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className={`grid gap-2 text-xs ${tenantType === 'clinic' ? 'grid-cols-3' : 'grid-cols-2'}`}>
               {tenantType === 'clinic' ? (
                 <>
                   <button
                     type="button"
                     onClick={() => { setRole('doctor'); setFullName('Dr. Rajesh Sharma'); }}
-                    className={`py-2 px-3 rounded-xl border font-bold text-left transition ${
-                      role === 'doctor' ? 'bg-teal-50 border-teal-500 text-teal-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
+                    className={`py-2 px-2.5 rounded-xl border font-bold text-left transition ${role === 'doctor' ? 'bg-teal-50 border-teal-500 text-teal-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
                   >
-                    👨‍⚕️ Doctor / Consultant
+                    👨‍⚕️ Doctor
                   </button>
                   <button
                     type="button"
                     onClick={() => { setRole('receptionist'); setFullName('Priya (Reception Desk)'); }}
-                    className={`py-2 px-3 rounded-xl border font-bold text-left transition ${
-                      role === 'receptionist' ? 'bg-teal-50 border-teal-500 text-teal-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
+                    className={`py-2 px-2.5 rounded-xl border font-bold text-left transition ${role === 'receptionist' ? 'bg-teal-50 border-teal-500 text-teal-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
                   >
-                    📋 Receptionist / Admin
+                    📋 Receptionist
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setRole('clinic_admin'); setFullName('Vikram Mehta (Admin)'); }}
+                    className={`py-2 px-2.5 rounded-xl border font-bold text-left transition ${role === 'clinic_admin' ? 'bg-teal-50 border-teal-500 text-teal-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                  >
+                    ⚙️ Clinic Admin
                   </button>
                 </>
               ) : (
@@ -227,18 +232,16 @@ export default function AuthModal({ isOpen, onClose, defaultType = 'clinic' }: A
                   <button
                     type="button"
                     onClick={() => { setRole('pharmacist'); setFullName('Alex Chemist'); }}
-                    className={`py-2 px-3 rounded-xl border font-bold text-left transition ${
-                      role === 'pharmacist' ? 'bg-emerald-50 border-emerald-500 text-emerald-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
+                    className={`py-2 px-3 rounded-xl border font-bold text-left transition ${role === 'pharmacist' ? 'bg-emerald-50 border-emerald-500 text-emerald-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
                   >
                     💊 Pharmacist / Cashier
                   </button>
                   <button
                     type="button"
                     onClick={() => { setRole('pharmacy_owner'); setFullName('Ramesh (Store Owner)'); }}
-                    className={`py-2 px-3 rounded-xl border font-bold text-left transition ${
-                      role === 'pharmacy_owner' ? 'bg-emerald-50 border-emerald-500 text-emerald-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
+                    className={`py-2 px-3 rounded-xl border font-bold text-left transition ${role === 'pharmacy_owner' ? 'bg-emerald-50 border-emerald-500 text-emerald-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
                   >
                     🏪 Pharmacy Store Owner
                   </button>
@@ -302,10 +305,24 @@ export default function AuthModal({ isOpen, onClose, defaultType = 'clinic' }: A
             <ArrowRight className="w-4 h-4" />
           </button>
 
-          <p className="text-[11px] text-slate-400 text-center flex items-center justify-center gap-1">
-            <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-            <span>Automatic Tenant & Row-Level Isolation Enabled</span>
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-400">
+            <span className="flex items-center gap-1">
+              <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+              <span>Row-Level Tenant Isolation Enabled</span>
+            </span>
+            {onSwitchToTrial && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onSwitchToTrial();
+                }}
+                className="text-teal-700 font-bold hover:underline"
+              >
+                New here? Try 30 Days Free →
+              </button>
+            )}
+          </div>
         </form>
 
       </div>

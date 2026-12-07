@@ -1,13 +1,13 @@
 'use client';
 
 import React from 'react';
-import { 
-  Calendar, 
-  Receipt, 
-  TrendingUp, 
-  CheckCircle, 
-  ArrowRight, 
-  Boxes, 
+import {
+  Calendar,
+  Receipt,
+  TrendingUp,
+  CheckCircle,
+  ArrowRight,
+  Boxes,
   Sparkles,
   ShoppingBag
 } from 'lucide-react';
@@ -20,7 +20,7 @@ export default function PharmacyStoreOwnerSection({ onOpenAuth }: PharmacyStoreO
   return (
     <section id="pharmacy-standalone" className="py-24 bg-gradient-to-b from-white via-emerald-50/20 to-white relative overflow-hidden border-y border-emerald-100">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
+
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-16">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-100/80 text-emerald-800 text-xs font-bold border border-emerald-200 mb-4">
@@ -154,7 +154,7 @@ export default function PharmacyStoreOwnerSection({ onOpenAuth }: PharmacyStoreO
                 </div>
                 <div className="bg-slate-800/80 px-3.5 py-2 rounded-xl border border-slate-700 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-blue-400" />
-                  <span>Direct Purchase: ₹2,499/month flat</span>
+                  <span>Direct Purchase: ₹800/month (30 Days Free)</span>
                 </div>
               </div>
             </div>
@@ -171,7 +171,7 @@ export default function PharmacyStoreOwnerSection({ onOpenAuth }: PharmacyStoreO
                 href="#pricing"
                 className="w-full py-3 px-6 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-medium text-xs text-center border border-slate-700 transition"
               >
-                View Pharmacy Store Pricing (₹2,499/mo)
+                View Pharmacy Store Pricing (₹800/mo)
               </a>
             </div>
           </div>
