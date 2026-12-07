@@ -23,6 +23,7 @@ import {
   CompletedConsultation,
   QueueItem
 } from '@/lib/clinicDefaults';
+import { formatDayDateTime, formatDayDate } from '@/lib/dateTime';
 import { Patient } from '@/types';
 
 async function postWorkspaceEvent(action: string, tenantId: string, payload: Record<string, unknown>) {
@@ -60,7 +61,7 @@ export function LabManagementPanel({
   patients
 }: LabPanelProps) {
   const [selectedPatient, setSelectedPatient] = useState(
-    lobbyQueue[0]?.name || patients[0]?.name || 'Priya Sharma'
+    lobbyQueue[0]?.name || patients[0]?.name || ''
   );
   const [selectedTestId, setSelectedTestId] = useState(labTests[0]?.id || 'lab-1');
   const [editingResultId, setEditingResultId] = useState<string | null>(null);
@@ -68,22 +69,23 @@ export function LabManagementPanel({
 
   const handleOrderTest = async (e: React.FormEvent) => {
     e.preventDefault();
+    const patientToUse = selectedPatient || lobbyQueue[0]?.name || patients[0]?.name;
     const testObj = labTests.find((t) => t.id === selectedTestId) || labTests[0];
-    if (!testObj) return;
+    if (!testObj || !patientToUse) return;
 
-    const matchedQueue = lobbyQueue.find((q) => q.name === selectedPatient);
-    const matchedPatient = patients.find((p) => p.name === selectedPatient);
+    const matchedQueue = lobbyQueue.find((q) => q.name === patientToUse);
+    const matchedPatient = patients.find((p) => p.name === patientToUse);
     const mrn = matchedQueue?.mrn || matchedPatient?.mrn || `MRN-2026-${Math.floor(10 + Math.random() * 89)}`;
 
     const newOrder: LabOrder = {
       id: `lab-ord-${Date.now()}`,
-      patientName: selectedPatient,
+      patientName: patientToUse,
       patientMrn: mrn,
       testName: testObj.name,
       priceInr: testObj.priceInr,
       status: 'sample_collected',
       resultSummary: 'Sample collected • Processing in lab',
-      orderedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      orderedAt: formatDayDateTime()
     };
 
     onAddLabOrder(newOrder);
@@ -99,8 +101,7 @@ export function LabManagementPanel({
   const patientChoices = Array.from(
     new Set([
       ...lobbyQueue.map((q) => q.name),
-      ...patients.map((p) => p.name),
-      'Sunita Patel'
+      ...patients.map((p) => p.name)
     ])
   );
 
@@ -128,15 +129,26 @@ export function LabManagementPanel({
       >
         <div>
           <label className="block text-xs font-bold text-slate-700 mb-1">Select Patient</label>
-          <select
-            value={selectedPatient}
-            onChange={(e) => setSelectedPatient(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold"
-          >
-            {patientChoices.map((name) => (
-              <option key={name} value={name}>{name}</option>
-            ))}
-          </select>
+          {patientChoices.length === 0 ? (
+            <input
+              type="text"
+              required
+              placeholder="Enter patient name..."
+              value={selectedPatient}
+              onChange={(e) => setSelectedPatient(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold"
+            />
+          ) : (
+            <select
+              value={selectedPatient}
+              onChange={(e) => setSelectedPatient(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold"
+            >
+              {patientChoices.map((name) => (
+                <option key={name} value={name}>{name}</option>
+              ))}
+            </select>
+          )}
         </div>
 
         <div className="sm:col-span-2">
@@ -170,7 +182,11 @@ export function LabManagementPanel({
           <span className="text-xs text-slate-500">All rates in ₹ INR</span>
         </div>
         <div className="divide-y divide-slate-100">
-          {labOrders.map((ord) => (
+          {labOrders.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">
+              No diagnostic lab orders placed yet. Use the form above to order an investigation.
+            </div>
+          ) : labOrders.map((ord) => (
             <div key={ord.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1 flex-1 min-w-[240px]">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -265,10 +281,10 @@ export function ReferralsLedgerPanel({
   onAddReferral,
   onSettleReferral
 }: ReferralsPanelProps) {
-  const [refDoctor, setRefDoctor] = useState('Dr. Sandeep Patel (General Physician)');
-  const [clinicName, setClinicName] = useState('Navrangpura Polyclinic');
-  const [patientName, setPatientName] = useState('Amit Verma');
-  const [billedAmount, setBilledAmount] = useState(1200);
+  const [refDoctor, setRefDoctor] = useState('');
+  const [clinicName, setClinicName] = useState('');
+  const [patientName, setPatientName] = useState('');
+  const [billedAmount, setBilledAmount] = useState(1000);
   const [commissionPercent, setCommissionPercent] = useState(15);
 
   const totalPending = referrals
@@ -292,9 +308,12 @@ export function ReferralsLedgerPanel({
       commissionPercent,
       commissionAmount,
       payoutStatus: 'pending',
-      date: new Date().toISOString().slice(0, 10)
+      date: formatDayDateTime()
     };
     onAddReferral(newRef);
+    setRefDoctor('');
+    setClinicName('');
+    setPatientName('');
     await postWorkspaceEvent('add_referral', tenantId, {
       referringDoctor: newRef.referringDoctor,
       clinicName: newRef.clinicName,
@@ -339,6 +358,7 @@ export function ReferralsLedgerPanel({
           <input
             type="text"
             required
+            placeholder="Dr. Kiran Mehta"
             value={refDoctor}
             onChange={(e) => setRefDoctor(e.target.value)}
             className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
@@ -348,6 +368,7 @@ export function ReferralsLedgerPanel({
           <label className="block text-xs font-bold text-slate-700 mb-1">Clinic / Center</label>
           <input
             type="text"
+            placeholder="Clinic Name, City"
             value={clinicName}
             onChange={(e) => setClinicName(e.target.value)}
             className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
@@ -358,6 +379,7 @@ export function ReferralsLedgerPanel({
           <input
             type="text"
             required
+            placeholder="Patient full name"
             value={patientName}
             onChange={(e) => setPatientName(e.target.value)}
             className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
@@ -395,7 +417,11 @@ export function ReferralsLedgerPanel({
       {/* Ledger Table */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
         <div className="divide-y divide-slate-100">
-          {referrals.map((r) => (
+          {referrals.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">
+              No doctor referrals recorded yet. Add a referral entry above.
+            </div>
+          ) : referrals.map((r) => (
             <div key={r.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2">
@@ -451,9 +477,9 @@ export function HRAttendanceCashbookPanel({
   cashbook,
   onAddCashbookEntry
 }: HRPanelProps) {
-  const [staffName, setStaffName] = useState(staffList[1]?.name || 'Priya Patel');
+  const [staffName, setStaffName] = useState(staffList[0]?.name || '');
   const [entryType, setEntryType] = useState<'monthly_salary' | 'advance' | 'bonus'>('monthly_salary');
-  const [amountInr, setAmountInr] = useState(22000);
+  const [amountInr, setAmountInr] = useState(20000);
   const [paymentMode, setPaymentMode] = useState<'UPI' | 'Bank Transfer' | 'Cash'>('UPI');
   const [notes, setNotes] = useState('Monthly Staff Salary');
 
@@ -461,14 +487,15 @@ export function HRAttendanceCashbookPanel({
 
   const handleRecordSalary = async (e: React.FormEvent) => {
     e.preventDefault();
+    const chosenStaff = staffName || staffList[0]?.name || 'Staff Member';
     const newEntry: SalaryCashbookEntry = {
       id: `sal-${Date.now()}`,
-      staffName,
+      staffName: chosenStaff,
       entryType,
       amountInr,
       paymentMode,
       notes,
-      date: new Date().toISOString().slice(0, 10)
+      date: formatDayDateTime()
     };
     onAddCashbookEntry(newEntry);
     await postWorkspaceEvent('record_salary_entry', tenantId, {
@@ -501,7 +528,7 @@ export function HRAttendanceCashbookPanel({
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
         <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
           <span className="font-bold text-xs uppercase tracking-wider text-slate-600">
-            Today&apos;s Staff Attendance ({new Date().toLocaleDateString('en-IN')})
+            Today&apos;s Staff Attendance ({formatDayDate()})
           </span>
           <span className="text-xs text-slate-500">
             {staffList.filter((s) => s.status === 'present').length}/{staffList.length} Present Full Day
@@ -618,7 +645,11 @@ export function HRAttendanceCashbookPanel({
           <span className="font-bold text-xs uppercase tracking-wider text-slate-600">Salary Cashbook Ledger</span>
         </div>
         <div className="divide-y divide-slate-100">
-          {cashbook.map((entry) => (
+          {cashbook.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400">
+              No salary or advance cashbook entries recorded yet.
+            </div>
+          ) : cashbook.map((entry) => (
             <div key={entry.id} className="p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div>
                 <span className="font-bold text-slate-900">{entry.staffName}</span>{' '}
@@ -699,7 +730,7 @@ export function WhatsAppBroadcastPanel({
       message,
       recipientCount: picked.length,
       recipientNames: picked.map((p) => p.name),
-      sentAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      sentAt: formatDayDateTime(),
       status: 'delivered'
     };
     onAddLog(newLog);

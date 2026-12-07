@@ -30,6 +30,7 @@ import {
   Timer
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { formatDayDateTime, formatLiveClock } from '@/lib/dateTime';
 import { Patient } from '@/types';
 import {
   QueueItem,
@@ -128,6 +129,27 @@ export default function ClinicDashboard() {
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [activePrintRecord, setActivePrintRecord] = useState<CompletedConsultation | null>(null);
 
+  // Live Clock (Day, Date & Time)
+  const [liveNow, setLiveNow] = useState<Date>(new Date());
+
+  // Register New Patient Modal State
+  const [showRegisterModal, setShowRegisterModal] = useState(false);
+  const [regName, setRegName] = useState('');
+  const [regAge, setRegAge] = useState(32);
+  const [regGender, setRegGender] = useState('Male');
+  const [regPhone, setRegPhone] = useState('+91-7016120398');
+  const [regBloodGroup, setRegBloodGroup] = useState('B+');
+  const [regHeight, setRegHeight] = useState(170);
+  const [regWeight, setRegWeight] = useState(68);
+  const [regReason, setRegReason] = useState('General Consultation');
+  const [regAddToQueue, setRegAddToQueue] = useState(true);
+
+  // Live 1-second clock tick
+  useEffect(() => {
+    const t = setInterval(() => setLiveNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
   // Consultation Timer Effect
   useEffect(() => {
     if (!timerRunning) return;
@@ -137,23 +159,46 @@ export default function ClinicDashboard() {
     return () => clearInterval(interval);
   }, [timerRunning]);
 
-  // Synchronize state across tabs and local storage
-  const broadcastSync = (queue: QueueItem[], history: CompletedConsultation[]) => {
+  // Synchronize full state across tabs and local storage per tenant
+  const syncClinicState = (overrides: Partial<{
+    patients: Patient[];
+    queue: QueueItem[];
+    history: CompletedConsultation[];
+    labOrders: LabOrder[];
+    referrals: DoctorReferral[];
+    staffList: StaffAttendanceRow[];
+    cashbook: SalaryCashbookEntry[];
+    broadcastLogs: BroadcastLogItem[];
+  }>) => {
     if (typeof window === 'undefined') return;
     try {
-      const tenantKey = tenantInfo.name.replace(/\s+/g, '_').toLowerCase();
-      const storageKey = `superclinic_data_${tenantKey}`;
-      const payload = { queue, history, timestamp: Date.now() };
+      const storageKey = `superclinic_clinic_v2_${tenantInfo.tenantId}`;
+      const payload = {
+        patients: overrides.patients ?? patients,
+        queue: overrides.queue ?? lobbyQueue,
+        history: overrides.history ?? consultHistory,
+        labOrders: overrides.labOrders ?? labOrders,
+        referrals: overrides.referrals ?? referrals,
+        staffList: overrides.staffList ?? staffList,
+        cashbook: overrides.cashbook ?? cashbook,
+        broadcastLogs: overrides.broadcastLogs ?? broadcastLogs,
+        timestamp: Date.now()
+      };
       localStorage.setItem(storageKey, JSON.stringify(payload));
 
       if ('BroadcastChannel' in window) {
         const channel = new BroadcastChannel('superclinic_clinic_channel');
-        channel.postMessage({ type: 'SYNC_CLINIC', tenantKey, payload });
+        channel.postMessage({ type: 'SYNC_CLINIC', tenantKey: tenantInfo.tenantId, payload });
         channel.close();
       }
     } catch (e) {
       console.error('Error during clinic sync broadcast:', e);
     }
+  };
+
+  // Backwards-compatible wrapper
+  const broadcastSync = (queue: QueueItem[], history: CompletedConsultation[]) => {
+    syncClinicState({ queue, history });
   };
 
   // Switch role between Doctor, Receptionist, and Clinic Admin
@@ -189,19 +234,31 @@ export default function ClinicDashboard() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
+    let currentTenantId = '11111111-1111-1111-1111-111111111111';
     let currentTenant = 'Apollo Multi-Speciality Hospital';
     let currentRole = 'doctor';
+    let currentDoctorName = 'Dr. Rajesh Sharma, MD';
+    let isNewSignupTenant = false;
 
     const rawSession = localStorage.getItem('superclinic_session');
     if (rawSession) {
       try {
         const parsed = JSON.parse(rawSession);
         currentRole = parsed.role || 'doctor';
+        currentTenantId = parsed.tenant_id || '11111111-1111-1111-1111-111111111111';
         currentTenant = parsed.tenant_name || 'Apollo Multi-Speciality Hospital';
+        currentDoctorName =
+          parsed.full_name || (currentRole === 'doctor' ? 'Dr. Rajesh Sharma, MD' : 'Priya (Reception Desk)');
+        isNewSignupTenant =
+          Boolean(parsed.is_new_signup) ||
+          currentTenantId.startsWith('trial-') ||
+          currentTenantId.startsWith('tenant-') ||
+          currentTenantId !== '11111111-1111-1111-1111-111111111111';
+
         setTenantInfo({
-          tenantId: parsed.tenant_id || '11111111-1111-1111-1111-111111111111',
+          tenantId: currentTenantId,
           name: currentTenant,
-          doctorName: parsed.full_name || (currentRole === 'doctor' ? 'Dr. Rajesh Sharma, MD' : 'Priya (Reception Desk)'),
+          doctorName: currentDoctorName,
           role: currentRole
         });
         if (currentRole !== 'doctor' && activeTab === 'prescribe') {
@@ -212,24 +269,73 @@ export default function ClinicDashboard() {
       }
     }
 
-    const tenantKey = currentTenant.replace(/\s+/g, '_').toLowerCase();
-    const storageKey = `superclinic_data_${tenantKey}`;
+    const storageKey = `superclinic_clinic_v2_${currentTenantId}`;
     const saved = localStorage.getItem(storageKey);
+
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.patients)) setPatients(parsed.patients);
         if (Array.isArray(parsed.queue)) setLobbyQueue(parsed.queue);
         if (Array.isArray(parsed.history)) setConsultHistory(parsed.history);
+        if (Array.isArray(parsed.labOrders)) setLabOrders(parsed.labOrders);
+        if (Array.isArray(parsed.referrals)) setReferrals(parsed.referrals);
+        if (Array.isArray(parsed.staffList)) setStaffList(parsed.staffList);
+        if (Array.isArray(parsed.cashbook)) setCashbook(parsed.cashbook);
+        if (Array.isArray(parsed.broadcastLogs)) setBroadcastLogs(parsed.broadcastLogs);
       } catch (err) {
         console.error('Data load error:', err);
       }
+    } else if (isNewSignupTenant) {
+      // Fresh empty workspace for new signup or newly added hospital (Requirement 1 & 2!)
+      const ownerStaff: StaffAttendanceRow[] = [
+        {
+          id: 'st-owner',
+          name: currentDoctorName,
+          roleTitle: currentRole === 'doctor' ? 'Doctor / Owner' : currentRole === 'clinic_admin' ? 'Clinic Admin' : 'Reception Desk',
+          shift: 'Full Day',
+          status: 'present',
+          monthlySalary: 0
+        }
+      ];
+      setPatients([]);
+      setLobbyQueue([]);
+      setConsultHistory([]);
+      setLabOrders([]);
+      setReferrals([]);
+      setStaffList(ownerStaff);
+      setCashbook([]);
+      setBroadcastLogs([]);
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          patients: [],
+          queue: [],
+          history: [],
+          labOrders: [],
+          referrals: [],
+          staffList: ownerStaff,
+          cashbook: [],
+          broadcastLogs: [],
+          timestamp: Date.now()
+        })
+      );
     } else {
-      const initialPayload = {
-        queue: DEFAULT_LOBBY_QUEUE,
-        history: DEFAULT_CONSULT_HISTORY,
-        timestamp: Date.now()
-      };
-      localStorage.setItem(storageKey, JSON.stringify(initialPayload));
+      // Default pre-seeded demo hospital
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          patients: [],
+          queue: DEFAULT_LOBBY_QUEUE,
+          history: DEFAULT_CONSULT_HISTORY,
+          labOrders: DEFAULT_LAB_ORDERS,
+          referrals: DEFAULT_REFERRALS,
+          staffList: DEFAULT_STAFF_ATTENDANCE,
+          cashbook: DEFAULT_SALARY_CASHBOOK,
+          broadcastLogs: [],
+          timestamp: Date.now()
+        })
+      );
     }
 
     // BroadcastChannel listener for real-time same-browser cross-tab sync
@@ -237,10 +343,16 @@ export default function ClinicDashboard() {
     if ('BroadcastChannel' in window) {
       channel = new BroadcastChannel('superclinic_clinic_channel');
       channel.onmessage = (event) => {
-        if (event.data?.type === 'SYNC_CLINIC' && event.data?.tenantKey === tenantKey && event.data?.payload) {
-          const { queue, history } = event.data.payload;
-          if (Array.isArray(queue)) setLobbyQueue(queue);
-          if (Array.isArray(history)) setConsultHistory(history);
+        if (event.data?.type === 'SYNC_CLINIC' && event.data?.tenantKey === currentTenantId && event.data?.payload) {
+          const p = event.data.payload;
+          if (Array.isArray(p.patients)) setPatients(p.patients);
+          if (Array.isArray(p.queue)) setLobbyQueue(p.queue);
+          if (Array.isArray(p.history)) setConsultHistory(p.history);
+          if (Array.isArray(p.labOrders)) setLabOrders(p.labOrders);
+          if (Array.isArray(p.referrals)) setReferrals(p.referrals);
+          if (Array.isArray(p.staffList)) setStaffList(p.staffList);
+          if (Array.isArray(p.cashbook)) setCashbook(p.cashbook);
+          if (Array.isArray(p.broadcastLogs)) setBroadcastLogs(p.broadcastLogs);
         }
       };
     }
@@ -249,9 +361,15 @@ export default function ClinicDashboard() {
     const handleStorage = (e: StorageEvent) => {
       if (e.key === storageKey && e.newValue) {
         try {
-          const parsed = JSON.parse(e.newValue);
-          if (Array.isArray(parsed.queue)) setLobbyQueue(parsed.queue);
-          if (Array.isArray(parsed.history)) setConsultHistory(parsed.history);
+          const p = JSON.parse(e.newValue);
+          if (Array.isArray(p.patients)) setPatients(p.patients);
+          if (Array.isArray(p.queue)) setLobbyQueue(p.queue);
+          if (Array.isArray(p.history)) setConsultHistory(p.history);
+          if (Array.isArray(p.labOrders)) setLabOrders(p.labOrders);
+          if (Array.isArray(p.referrals)) setReferrals(p.referrals);
+          if (Array.isArray(p.staffList)) setStaffList(p.staffList);
+          if (Array.isArray(p.cashbook)) setCashbook(p.cashbook);
+          if (Array.isArray(p.broadcastLogs)) setBroadcastLogs(p.broadcastLogs);
         } catch (err) {
           console.error(err);
         }
@@ -259,11 +377,15 @@ export default function ClinicDashboard() {
     };
     window.addEventListener('storage', handleStorage);
 
+    // Only load Supabase patients matching THIS specific tenant_id (never leak demo patients into new hospitals!)
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     async function loadPatients() {
+      if (!uuidRegex.test(currentTenantId) || isNewSignupTenant) return;
       try {
         const { data, error } = await supabase
           .from('patients')
-          .select('*');
+          .select('*')
+          .eq('tenant_id', currentTenantId);
 
         if (!error && data && data.length > 0) {
           setPatients(data);
@@ -279,7 +401,7 @@ export default function ClinicDashboard() {
       window.removeEventListener('storage', handleStorage);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenantInfo.name]);
+  }, []);
 
   // Emergency Queue Bump handler
   const handleEmergencyBump = (idx: number) => {
@@ -294,27 +416,70 @@ export default function ClinicDashboard() {
     broadcastSync(updatedQueue, consultHistory);
   };
 
-  // Add Walk-in to Queue
-  const handleAddWalkIn = () => {
+  // Register New Patient (Walk-in / EMR Directory)
+  const handleRegisterPatient = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!regName.trim()) return;
+
+    const now = new Date();
+    const stampedDateTime = formatDayDateTime(now);
     const nextToken = lobbyQueue.length + consultHistory.length + 1;
-    const newEntry: QueueItem = {
-      id: `walkin-${Date.now()}`,
-      token: nextToken,
-      name: `Walk-in Patient #${nextToken}`,
-      age: 30,
-      gender: 'M',
-      mrn: `MRN-2026-0${nextToken}`,
-      phone: '+91-7016120398',
-      reason: 'General Consultation',
-      is_emergency: false,
-      status: 'waiting',
-      timeSlot: APPOINTMENT_TIME_SLOTS[nextToken % APPOINTMENT_TIME_SLOTS.length],
-      branch: activeBranch,
-      whatsappConfirmed: true
+    const mrn = `MRN-${now.getFullYear()}-${String(patients.length + nextToken).padStart(2, '0')}`;
+    const dobYear = now.getFullYear() - (regAge || 30);
+
+    const newPatient: Patient = {
+      id: `pat-${Date.now()}`,
+      tenant_id: tenantInfo.tenantId,
+      mrn,
+      name: regName.trim(),
+      dob: `${dobYear}-01-15`,
+      gender: regGender,
+      phone: regPhone.trim() || '+91-7016120398',
+      height_cm: regHeight,
+      weight_kg: regWeight,
+      blood_group: regBloodGroup,
+      created_at: now.toISOString()
     };
-    const updatedQueue = [...lobbyQueue, newEntry];
+
+    const updatedPatients = [newPatient, ...patients];
+    let updatedQueue = lobbyQueue;
+
+    if (regAddToQueue) {
+      const queueEntry: QueueItem = {
+        id: `q-${Date.now()}`,
+        token: nextToken,
+        name: newPatient.name,
+        age: regAge,
+        gender: regGender.slice(0, 1).toUpperCase(),
+        mrn,
+        phone: newPatient.phone,
+        reason: regReason.trim() || 'OPD Consultation',
+        is_emergency: false,
+        status: 'waiting',
+        timeSlot: APPOINTMENT_TIME_SLOTS[nextToken % APPOINTMENT_TIME_SLOTS.length],
+        checkedInAt: stampedDateTime,
+        branch: activeBranch,
+        whatsappConfirmed: true
+      };
+      updatedQueue = [...lobbyQueue, queueEntry];
+    }
+
+    setPatients(updatedPatients);
     setLobbyQueue(updatedQueue);
-    broadcastSync(updatedQueue, consultHistory);
+    syncClinicState({ patients: updatedPatients, queue: updatedQueue });
+
+    setRegName('');
+    setRegReason('General Consultation');
+    setShowRegisterModal(false);
+    setBookingSuccessBanner(
+      `Registered ${newPatient.name} (${mrn})${regAddToQueue ? ` & added to Lobby Token #${nextToken}` : ''} • ${stampedDateTime}`
+    );
+  };
+
+  // Add Walk-in -> opens clean patient registration modal
+  const handleAddWalkIn = () => {
+    setRegAddToQueue(true);
+    setShowRegisterModal(true);
   };
 
   // Book Scheduled Appointment with Time Slot + WhatsApp Confirmation
@@ -322,27 +487,59 @@ export default function ClinicDashboard() {
     e.preventDefault();
     if (!apptPatientName.trim()) return;
 
+    const now = new Date();
+    const stampedDateTime = formatDayDateTime(now);
     const nextToken = lobbyQueue.length + consultHistory.length + 1;
+    const mrn = `MRN-${now.getFullYear()}-${String(patients.length + nextToken).padStart(2, '0')}`;
+
     const newEntry: QueueItem = {
       id: `appt-${Date.now()}`,
       token: nextToken,
       name: apptPatientName.trim(),
       age: 34,
       gender: 'M',
-      mrn: `MRN-2026-${nextToken}`,
+      mrn,
       phone: apptPhone.trim() || '+91-7016120398',
       reason: apptReason.trim() || 'OPD Consultation',
       is_emergency: false,
       status: 'waiting',
       timeSlot: apptTimeSlot,
+      appointmentDate: now.toISOString().slice(0, 10),
+      checkedInAt: stampedDateTime,
       branch: activeBranch,
       whatsappConfirmed: apptSendWhatsapp
     };
+
+    // Also store in Patient EMR directory if not already present
+    const alreadyExists = patients.some(
+      (p) => p.name.toLowerCase() === newEntry.name.toLowerCase()
+    );
+    const updatedPatients = alreadyExists
+      ? patients
+      : [
+          {
+            id: `pat-${Date.now()}`,
+            tenant_id: tenantInfo.tenantId,
+            mrn,
+            name: newEntry.name,
+            dob: `${now.getFullYear() - 34}-01-15`,
+            gender: 'Male',
+            phone: newEntry.phone,
+            height_cm: 170,
+            weight_kg: 68,
+            blood_group: 'O+',
+            created_at: now.toISOString()
+          },
+          ...patients
+        ];
+
     const updatedQueue = [...lobbyQueue, newEntry];
+    setPatients(updatedPatients);
     setLobbyQueue(updatedQueue);
-    broadcastSync(updatedQueue, consultHistory);
+    syncClinicState({ patients: updatedPatients, queue: updatedQueue });
+
     setBookingSuccessBanner(
-      `Booked Token #${nextToken} for ${newEntry.name} at ${apptTimeSlot} (${activeBranch})${apptSendWhatsapp ? ' • WhatsApp Confirmation Sent!' : ''}`
+      `Booked Token #${nextToken} for ${newEntry.name} (${apptTimeSlot}, ${stampedDateTime})${apptSendWhatsapp ? ' • WhatsApp Confirmation Sent!' : ''}`
     );
     setApptPatientName('');
     setShowBookModal(false);
@@ -385,10 +582,12 @@ export default function ClinicDashboard() {
     const targetPatient = activeConsultPatient || lobbyQueue[0];
     if (!targetPatient) return;
 
-    setTimerRunning(false);
+    const now = new Date();
+    const stampedDateTime = formatDayDateTime(now);
     const orderedTestNames = INDIAN_LAB_TESTS.filter((t) => selectedCabinLabIds.includes(t.id)).map((t) => t.name);
 
     // Create lab orders if doctor selected any investigations inside cabin
+    let updatedLabOrders = labOrders;
     if (selectedCabinLabIds.length > 0) {
       const newOrders: LabOrder[] = INDIAN_LAB_TESTS.filter((t) => selectedCabinLabIds.includes(t.id)).map((t) => ({
         id: `ord-${Date.now()}-${t.id}`,
@@ -398,9 +597,10 @@ export default function ClinicDashboard() {
         priceInr: t.priceInr,
         status: 'ordered',
         resultSummary: 'Ordered from Doctor Cabin • Pending sample collection',
-        orderedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        orderedAt: stampedDateTime
       }));
-      setLabOrders((prev) => [...newOrders, ...prev]);
+      updatedLabOrders = [...newOrders, ...labOrders];
+      setLabOrders(updatedLabOrders);
     }
 
     const fakeTokenId = 'IND-RX-' + Math.floor(10000000 + Math.random() * 90000000);
@@ -419,7 +619,8 @@ export default function ClinicDashboard() {
       feeAmount: cabinFeeAmount,
       feeStatus: collectionType === 'cabin' ? 'paid_in_cabin' : 'pending_at_desk',
       paymentMethod: collectionType === 'cabin' ? cabinPaymentMethod : undefined,
-      completedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      completedAt: stampedDateTime,
+      completedAtIso: now.toISOString(),
       dispenseTokenId: fakeTokenId,
       vitals: { ...patientVitals },
       consultDurationSec: consultElapsedSec || 180,
@@ -435,7 +636,7 @@ export default function ClinicDashboard() {
 
     setConsultHistory(updatedHistory);
     setLobbyQueue(updatedQueue);
-    broadcastSync(updatedQueue, updatedHistory);
+    syncClinicState({ queue: updatedQueue, history: updatedHistory, labOrders: updatedLabOrders });
 
     // Reset active patient and close modal
     setActiveConsultPatient(null);
@@ -486,6 +687,8 @@ export default function ClinicDashboard() {
               <p className="text-xs text-slate-400">
                 {tenantInfo.role === 'doctor' 
                   ? `👨‍⚕️ ${tenantInfo.doctorName} • Doctor Cabin (OPD)` 
+                  : tenantInfo.role === 'clinic_admin'
+                  ? `⚙️ ${tenantInfo.doctorName} • Clinic Admin Portal`
                   : `📋 ${tenantInfo.doctorName} • Front Desk Reception`}
               </p>
             </div>
@@ -494,6 +697,12 @@ export default function ClinicDashboard() {
 
         {/* Right Status & Hospital Switcher */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* Live Day, Date & Time Badge */}
+          <div className="hidden lg:flex items-center gap-2 bg-slate-800/90 px-3 py-1.5 rounded-xl border border-slate-700 text-[11px] font-mono">
+            <Clock className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+            <span className="text-slate-200">{formatLiveClock(liveNow).dayDate}</span>
+            <span className="text-teal-300 font-bold">{formatLiveClock(liveNow).timeStr}</span>
+          </div>
           {/* Multi-Location Branch Switcher */}
           <select
             value={activeBranch}
@@ -752,7 +961,7 @@ export default function ClinicDashboard() {
                     className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 text-white font-semibold text-xs hover:bg-teal-700 transition"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>Walk-In</span>
+                    <span>+ Register Patient</span>
                   </button>
                 </div>
               </div>
@@ -880,7 +1089,10 @@ export default function ClinicDashboard() {
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs text-slate-600 mt-0.5">Complaints: <strong>{item.reason}</strong> • Phone: {item.phone}</p>
+                            <p className="text-xs text-slate-600 mt-0.5">
+                              Complaints: <strong>{item.reason}</strong> • Phone: {item.phone}
+                              {item.checkedInAt && <span className="text-slate-400"> • Registered: {item.checkedInAt}</span>}
+                            </p>
                           </div>
                         </div>
 
@@ -972,10 +1184,10 @@ export default function ClinicDashboard() {
 
                   <div className="bg-teal-50 px-4 py-2 rounded-xl border border-teal-200 text-right">
                     <span className="text-xs font-bold text-teal-800">
-                      Patient: {activeConsultPatient ? activeConsultPatient.name : (lobbyQueue[0]?.name || 'Priya Sharma')}
+                      Patient: {activeConsultPatient ? activeConsultPatient.name : (lobbyQueue[0]?.name || 'No Active Patient')}
                     </span>
                     <p className="text-[11px] text-teal-600">
-                      {activeConsultPatient ? `${activeConsultPatient.mrn} • Token #${activeConsultPatient.token}` : (lobbyQueue[0] ? `${lobbyQueue[0].mrn} • Token #${lobbyQueue[0].token}` : 'No queue patient')}
+                      {activeConsultPatient ? `${activeConsultPatient.mrn} • Token #${activeConsultPatient.token}` : (lobbyQueue[0] ? `${lobbyQueue[0].mrn} • Token #${lobbyQueue[0].token}` : 'Register a patient in Lobby first')}
                     </p>
                   </div>
                 </div>
@@ -1206,7 +1418,11 @@ export default function ClinicDashboard() {
 
               <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
                 <div className="divide-y divide-slate-100">
-                  {consultHistory.map((rec) => (
+                  {consultHistory.length === 0 ? (
+                    <div className="p-10 text-center text-xs text-slate-400">
+                      No consultations completed yet. Completed doctor consultations appear here with full Date, Day &amp; Time records.
+                    </div>
+                  ) : consultHistory.map((rec) => (
                     <div key={rec.id} className="p-5 hover:bg-slate-50 transition space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-3">
@@ -1344,19 +1560,45 @@ export default function ClinicDashboard() {
                   <h2 className="text-xl font-extrabold text-slate-900">Patient EMR &amp; Diagnostic Lab Directory</h2>
                   <p className="text-xs text-slate-500 mt-1">Live from Supabase `patients` table (Row-Level Security isolated).</p>
                 </div>
-                <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    value={emrSearch}
-                    onChange={(e) => setEmrSearch(e.target.value)}
-                    placeholder="Search name, MRN, phone..."
-                    className="pl-9 pr-4 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-teal-600 w-64"
-                  />
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      value={emrSearch}
+                      onChange={(e) => setEmrSearch(e.target.value)}
+                      placeholder="Search name, MRN, phone..."
+                      className="pl-9 pr-4 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-teal-600 w-56 sm:w-64"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowRegisterModal(true)}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 text-white font-bold text-xs hover:bg-teal-700 transition"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Register New Patient</span>
+                  </button>
                 </div>
               </div>
 
               {/* Patient Cards */}
+              {patients.length === 0 ? (
+                <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center space-y-3">
+                  <p className="text-sm font-bold text-slate-700">No patients registered in {tenantInfo.name} yet.</p>
+                  <p className="text-xs text-slate-500">
+                    New hospital workspaces start clean with zero preloaded patients. Register a patient to add them to EMR &amp; Lobby Queue.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowRegisterModal(true)}
+                    className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold text-xs hover:bg-teal-700 transition inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>+ Register First Patient</span>
+                  </button>
+                </div>
+              ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {patients
                   .filter(
@@ -1456,6 +1698,7 @@ export default function ClinicDashboard() {
                     );
                   })}
               </div>
+              )}
             </div>
           )}
 
@@ -1465,12 +1708,16 @@ export default function ClinicDashboard() {
               tenantId={tenantInfo.tenantId}
               labTests={INDIAN_LAB_TESTS}
               labOrders={labOrders}
-              onAddLabOrder={(order) => setLabOrders((prev) => [order, ...prev])}
-              onUpdateOrderStatus={(id, status, resultSummary) =>
-                setLabOrders((prev) =>
-                  prev.map((o) => (o.id === id ? { ...o, status, resultSummary } : o))
-                )
-              }
+              onAddLabOrder={(order) => {
+                const updated = [order, ...labOrders];
+                setLabOrders(updated);
+                syncClinicState({ labOrders: updated });
+              }}
+              onUpdateOrderStatus={(id, status, resultSummary) => {
+                const updated = labOrders.map((o) => (o.id === id ? { ...o, status, resultSummary } : o));
+                setLabOrders(updated);
+                syncClinicState({ labOrders: updated });
+              }}
               lobbyQueue={lobbyQueue}
               patients={patients}
             />
@@ -1481,12 +1728,16 @@ export default function ClinicDashboard() {
             <ReferralsLedgerPanel
               tenantId={tenantInfo.tenantId}
               referrals={referrals}
-              onAddReferral={(r) => setReferrals((prev) => [r, ...prev])}
-              onSettleReferral={(id) =>
-                setReferrals((prev) =>
-                  prev.map((r) => (r.id === id ? { ...r, payoutStatus: 'paid' } : r))
-                )
-              }
+              onAddReferral={(r) => {
+                const updated = [r, ...referrals];
+                setReferrals(updated);
+                syncClinicState({ referrals: updated });
+              }}
+              onSettleReferral={(id) => {
+                const updated = referrals.map((r) => (r.id === id ? { ...r, payoutStatus: 'paid' as const } : r));
+                setReferrals(updated);
+                syncClinicState({ referrals: updated });
+              }}
             />
           )}
 
@@ -1495,11 +1746,17 @@ export default function ClinicDashboard() {
             <HRAttendanceCashbookPanel
               tenantId={tenantInfo.tenantId}
               staffList={staffList}
-              onUpdateAttendance={(id, status) =>
-                setStaffList((prev) => prev.map((s) => (s.id === id ? { ...s, status } : s)))
-              }
+              onUpdateAttendance={(id, status) => {
+                const updated = staffList.map((s) => (s.id === id ? { ...s, status } : s));
+                setStaffList(updated);
+                syncClinicState({ staffList: updated });
+              }}
               cashbook={cashbook}
-              onAddCashbookEntry={(entry) => setCashbook((prev) => [entry, ...prev])}
+              onAddCashbookEntry={(entry) => {
+                const updated = [entry, ...cashbook];
+                setCashbook(updated);
+                syncClinicState({ cashbook: updated });
+              }}
             />
           )}
 
@@ -1510,7 +1767,11 @@ export default function ClinicDashboard() {
               lobbyQueue={lobbyQueue}
               patients={patients}
               broadcastLogs={broadcastLogs}
-              onAddLog={(log) => setBroadcastLogs((prev) => [log, ...prev])}
+              onAddLog={(log) => {
+                const updated = [log, ...broadcastLogs];
+                setBroadcastLogs(updated);
+                syncClinicState({ broadcastLogs: updated });
+              }}
             />
           )}
 
@@ -1818,6 +2079,139 @@ export default function ClinicDashboard() {
                 <span>Print / Save PDF</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* REGISTER NEW PATIENT MODAL */}
+      {showRegisterModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="border-b border-slate-100 pb-3">
+              <span className="text-[10px] font-bold text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-full uppercase">
+                New Patient Registration
+              </span>
+              <h3 className="text-lg font-extrabold text-slate-900 mt-1">Register Patient in {tenantInfo.name}</h3>
+              <p className="text-xs text-slate-500">Recorded Date &amp; Time: <strong>{formatDayDateTime(liveNow)}</strong></p>
+            </div>
+
+            <form onSubmit={handleRegisterPatient} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Patient Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={regName}
+                  onChange={(e) => setRegName(e.target.value)}
+                  placeholder="e.g. Meera Shah"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Age</label>
+                  <input
+                    type="number"
+                    required
+                    value={regAge}
+                    onChange={(e) => setRegAge(Number(e.target.value) || 0)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Gender</label>
+                  <select
+                    value={regGender}
+                    onChange={(e) => setRegGender(e.target.value)}
+                    className="w-full px-2 py-2 rounded-xl border border-slate-200 bg-white"
+                  >
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Blood Group</label>
+                  <select
+                    value={regBloodGroup}
+                    onChange={(e) => setRegBloodGroup(e.target.value)}
+                    className="w-full px-2 py-2 rounded-xl border border-slate-200 bg-white"
+                  >
+                    {['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map((bg) => (
+                      <option key={bg} value={bg}>{bg}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-1">
+                  <label className="block font-bold text-slate-700 mb-1">Height (cm)</label>
+                  <input
+                    type="number"
+                    value={regHeight}
+                    onChange={(e) => setRegHeight(Number(e.target.value) || 0)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                  />
+                </div>
+                <div className="col-span-1">
+                  <label className="block font-bold text-slate-700 mb-1">Weight (kg)</label>
+                  <input
+                    type="number"
+                    value={regWeight}
+                    onChange={(e) => setRegWeight(Number(e.target.value) || 0)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                  />
+                </div>
+                <div className="col-span-1">
+                  <label className="block font-bold text-slate-700 mb-1">Phone</label>
+                  <input
+                    type="tel"
+                    required
+                    value={regPhone}
+                    onChange={(e) => setRegPhone(e.target.value)}
+                    className="w-full px-2.5 py-2 rounded-xl border border-slate-200"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Chief Complaint / Reason</label>
+                <input
+                  type="text"
+                  value={regReason}
+                  onChange={(e) => setRegReason(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 p-2.5 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={regAddToQueue}
+                  onChange={(e) => setRegAddToQueue(e.target.checked)}
+                  className="rounded text-teal-600"
+                />
+                <span>Check in immediately to Reception Lobby Queue</span>
+              </label>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowRegisterModal(false)}
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold"
+                >
+                  Save Patient
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

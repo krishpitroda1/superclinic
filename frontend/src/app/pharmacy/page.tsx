@@ -19,8 +19,48 @@ import {
   LogOut, 
   Printer, 
   ShoppingBag,
-  Building2
+  Building2,
+  Clock
 } from 'lucide-react';
+import { formatDayDateTime, formatLiveClock } from '@/lib/dateTime';
+
+interface MedicineStockItem {
+  id: string;
+  medicine_name: string;
+  generic_name: string;
+  category: string;
+  batch_number: string;
+  unit_mrp: number;
+  unit_cost_price: number;
+  unit_selling_price: number;
+  stock_level: number;
+  reorder_alert_threshold: number;
+  expiry_date: string;
+  manufacturer: string;
+}
+
+interface CartItem {
+  id: string;
+  medicine_name: string;
+  batch: string;
+  qty: number;
+  unit_price: number;
+  cost_price: number;
+  mrp: number;
+}
+
+interface SaleRecord {
+  invoice_number: string;
+  customer_name: string;
+  subtotal: number;
+  discount: number;
+  tax: number;
+  total: number;
+  paymentMethod: string;
+  items: CartItem[];
+  date: string;
+  isoTimestamp: string;
+}
 
 // TOP 30 INDIAN ESSENTIAL & MOST-SELLING MEDICINES (INITIALIZED TO 100 UNITS EACH)
 const TOP_30_INDIAN_MEDICINES = [
@@ -59,38 +99,56 @@ const TOP_30_INDIAN_MEDICINES = [
 export default function PharmacyDashboard() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<'pos' | 'inventory' | 'expiry' | 'analytics' | 'bridge'>('pos');
+  const [liveNow, setLiveNow] = useState<Date>(new Date());
+
+  // Live 1-second clock tick
+  useEffect(() => {
+    const t = setInterval(() => setLiveNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
   
   // Organization Context from Session
   const [tenantInfo, setTenantInfo] = useState({
+    tenantId: '22222222-2222-2222-2222-222222222222',
     name: 'Apex Care Pharmacy Store',
     staffName: 'Alex Chemist',
     role: 'pharmacist'
   });
 
-  // Inventory state (Indian Top 30 with 100 units each)
-  const [inventory, setInventory] = useState(TOP_30_INDIAN_MEDICINES);
+  // Inventory state
+  const [inventory, setInventory] = useState<MedicineStockItem[]>(TOP_30_INDIAN_MEDICINES);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
   // Revenue & Sales Analytics (Dynamic state that increments with sales!)
-  const [totalSalesRevenue, setTotalSalesRevenue] = useState(38450); // initial ₹ revenue
+  const [totalSalesRevenue, setTotalSalesRevenue] = useState(38450);
   const [todaySalesRevenue, setTodaySalesRevenue] = useState(4820);
   const [totalBillsIssued, setTotalBillsIssued] = useState(38);
   const [totalCOGS, setTotalCOGS] = useState(2450);
+  const [salesHistory, setSalesHistory] = useState<SaleRecord[]>([]);
 
   // POS Cart State
-  const [cart, setCart] = useState<any[]>([
+  const [cart, setCart] = useState<CartItem[]>([
     { id: 'ind-01', medicine_name: 'Dolo 650 (Paracetamol 650mg)', batch: 'BAT-IND-01', qty: 2, unit_price: 30, cost_price: 18, mrp: 35 },
     { id: 'ind-04', medicine_name: 'Pan 40 (Pantoprazole 40mg)', batch: 'BAT-IND-04', qty: 1, unit_price: 145, cost_price: 95, mrp: 160 }
   ]);
   const [customerName, setCustomerName] = useState('Walk-in Customer');
   const [paymentMethod, setPaymentMethod] = useState<'upi' | 'cash' | 'card'>('upi');
   const [discountPercent, setDiscountPercent] = useState<number>(0);
-  const [completedSale, setCompletedSale] = useState<any | null>(null);
+  const [completedSale, setCompletedSale] = useState<SaleRecord | null>(null);
 
   // Prescription Token Fulfillment Bridge State
   const [inputTokenId, setInputTokenId] = useState('');
-  const [tokenResult, setTokenResult] = useState<any | null>(null);
+  const [tokenResult, setTokenResult] = useState<{
+    id: string;
+    clinic_name: string;
+    doctor_name: string;
+    patient_masked_name: string;
+    patient_phone: string;
+    medications: Array<{ name: string; dosage: string; frequency: string; duration: string }>;
+    status: string;
+    expires_at: string;
+  } | null>(null);
   const [tokenError, setTokenError] = useState('');
 
   // Add Item to Inventory Modal state
@@ -107,13 +165,47 @@ export default function PharmacyDashboard() {
     expiry_date: '2028-12-31'
   });
 
-  // Load session
+  const persistPharmacy = (overrides: Partial<{
+    inventory: MedicineStockItem[];
+    cart: CartItem[];
+    totalSalesRevenue: number;
+    todaySalesRevenue: number;
+    totalBillsIssued: number;
+    totalCOGS: number;
+    salesHistory: SaleRecord[];
+  }>, overrideTenantId?: string) => {
+    if (typeof window === 'undefined') return;
+    const tid = overrideTenantId || tenantInfo.tenantId;
+    localStorage.setItem(
+      `superclinic_pharmacy_v2_${tid}`,
+      JSON.stringify({
+        inventory: overrides.inventory ?? inventory,
+        cart: overrides.cart ?? cart,
+        totalSalesRevenue: overrides.totalSalesRevenue ?? totalSalesRevenue,
+        todaySalesRevenue: overrides.todaySalesRevenue ?? todaySalesRevenue,
+        totalBillsIssued: overrides.totalBillsIssued ?? totalBillsIssued,
+        totalCOGS: overrides.totalCOGS ?? totalCOGS,
+        salesHistory: overrides.salesHistory ?? salesHistory
+      })
+    );
+  };
+
+  // Load session & per-tenant storage (new signups start completely clean!)
   useEffect(() => {
+    let tid = '22222222-2222-2222-2222-222222222222';
+    let isNewSignupTenant = false;
+
     const rawSession = localStorage.getItem('superclinic_session');
     if (rawSession) {
       try {
         const parsed = JSON.parse(rawSession);
+        tid = parsed.tenant_id || tid;
+        isNewSignupTenant =
+          Boolean(parsed.is_new_signup) ||
+          tid.startsWith('trial-') ||
+          tid.startsWith('tenant-');
         setTenantInfo({
+          tenantId: tid,
           name: parsed.tenant_name || 'Apex Care Pharmacy Store',
           staffName: parsed.full_name || 'Alex Chemist',
           role: parsed.role || 'pharmacist'
@@ -121,6 +213,43 @@ export default function PharmacyDashboard() {
       } catch (e) {
         console.error('Session parse error:', e);
       }
+    }
+
+    const saved = localStorage.getItem(`superclinic_pharmacy_v2_${tid}`);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.inventory)) setInventory(parsed.inventory);
+        if (Array.isArray(parsed.cart)) setCart(parsed.cart);
+        if (typeof parsed.totalSalesRevenue === 'number') setTotalSalesRevenue(parsed.totalSalesRevenue);
+        if (typeof parsed.todaySalesRevenue === 'number') setTodaySalesRevenue(parsed.todaySalesRevenue);
+        if (typeof parsed.totalBillsIssued === 'number') setTotalBillsIssued(parsed.totalBillsIssued);
+        if (typeof parsed.totalCOGS === 'number') setTotalCOGS(parsed.totalCOGS);
+        if (Array.isArray(parsed.salesHistory)) setSalesHistory(parsed.salesHistory);
+      } catch (err) {
+        console.error('Pharmacy load error:', err);
+      }
+    } else if (isNewSignupTenant) {
+      // Zero preloaded data on new signup!
+      setInventory([]);
+      setCart([]);
+      setTotalSalesRevenue(0);
+      setTodaySalesRevenue(0);
+      setTotalBillsIssued(0);
+      setTotalCOGS(0);
+      setSalesHistory([]);
+      localStorage.setItem(
+        `superclinic_pharmacy_v2_${tid}`,
+        JSON.stringify({
+          inventory: [],
+          cart: [],
+          totalSalesRevenue: 0,
+          todaySalesRevenue: 0,
+          totalBillsIssued: 0,
+          totalCOGS: 0,
+          salesHistory: []
+        })
+      );
     }
   }, []);
 
@@ -131,7 +260,7 @@ export default function PharmacyDashboard() {
   const grandTotal = subtotal - discountAmount + taxAmount;
 
   // Add medicine to cart (checks stock limit)
-  const handleAddToCart = (item: any) => {
+  const handleAddToCart = (item: MedicineStockItem) => {
     if (item.stock_level <= 0) {
       alert(`Sorry! ${item.medicine_name} is currently OUT OF STOCK.`);
       return;
@@ -179,8 +308,9 @@ export default function PharmacyDashboard() {
     setCart(cart.filter(c => c.id !== id));
   };
 
-  // REQUIREMENT 4: Dynamic stock deduction & revenue addition!
+  // REQUIREMENT 4: Dynamic stock deduction & revenue addition with Date/Day/Time!
   const handleCheckout = () => {
+    const now = new Date();
     const invoiceNum = `BILL-IN-${Date.now().toString().slice(-6)}`;
     
     // 1. Deduct exact units from Inventory
@@ -197,14 +327,18 @@ export default function PharmacyDashboard() {
 
     // 2. Compute cost and revenue
     const cartCost = cart.reduce((acc, it) => acc + (it.cost_price * it.qty), 0);
+    const nextTotalRev = totalSalesRevenue + grandTotal;
+    const nextTodayRev = todaySalesRevenue + grandTotal;
+    const nextCOGS = totalCOGS + cartCost;
+    const nextBills = totalBillsIssued + 1;
 
-    setTotalSalesRevenue(prev => prev + grandTotal);
-    setTodaySalesRevenue(prev => prev + grandTotal);
-    setTotalCOGS(prev => prev + cartCost);
-    setTotalBillsIssued(prev => prev + 1);
+    setTotalSalesRevenue(nextTotalRev);
+    setTodaySalesRevenue(nextTodayRev);
+    setTotalCOGS(nextCOGS);
+    setTotalBillsIssued(nextBills);
 
-    // 3. Set completed sale receipt
-    setCompletedSale({
+    // 3. Set completed sale receipt & append to Date/Day/Time Sales History
+    const saleRecord: SaleRecord = {
       invoice_number: invoiceNum,
       customer_name: customerName,
       subtotal,
@@ -213,11 +347,25 @@ export default function PharmacyDashboard() {
       total: grandTotal,
       paymentMethod,
       items: cart,
-      date: new Date().toLocaleString('en-IN')
-    });
+      date: formatDayDateTime(now),
+      isoTimestamp: now.toISOString()
+    };
 
-    // Reset cart
+    const updatedHistory = [saleRecord, ...salesHistory];
+    setSalesHistory(updatedHistory);
+    setCompletedSale(saleRecord);
+
+    // Reset cart & persist
     setCart([]);
+    persistPharmacy({
+      inventory: updatedInventory,
+      cart: [],
+      totalSalesRevenue: nextTotalRev,
+      todaySalesRevenue: nextTodayRev,
+      totalBillsIssued: nextBills,
+      totalCOGS: nextCOGS,
+      salesHistory: updatedHistory
+    });
   };
 
   // Lookup Token Bridge
@@ -233,7 +381,7 @@ export default function PharmacyDashboard() {
       clinic_name: 'Apollo Multi-Speciality Hospital',
       doctor_name: 'Dr. Rajesh Sharma, MD',
       patient_masked_name: 'P*** S***',
-      patient_phone: '+91 98765 43210',
+      patient_phone: '+91-7016120398',
       medications: [
         { name: 'Dolo 650 (Paracetamol 650mg)', dosage: '650mg', frequency: '1-1-1', duration: '3 days' },
         { name: 'Augmentin 625 Duo', dosage: '625mg', frequency: '1-0-1', duration: '5 days' },
@@ -286,6 +434,12 @@ export default function PharmacyDashboard() {
 
         {/* Right Status */}
         <div className="flex items-center gap-3">
+          <div className="hidden lg:flex items-center gap-2 bg-slate-800/90 px-3 py-1.5 rounded-xl border border-slate-700 text-[11px] font-mono">
+            <Clock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span className="text-slate-200">{formatLiveClock(liveNow).dayDate}</span>
+            <span className="text-emerald-300 font-bold">{formatLiveClock(liveNow).timeStr}</span>
+          </div>
+
           <div className="hidden sm:flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
             <span className="text-slate-300">Today&apos;s Revenue: <strong className="text-emerald-400">₹{todaySalesRevenue.toLocaleString('en-IN')}</strong></span>
           </div>
@@ -332,8 +486,8 @@ export default function PharmacyDashboard() {
             }`}
           >
             <Boxes className="w-4 h-4 text-emerald-600" />
-            <span>Top 30 Indian Drug Stock</span>
-            <span className="ml-auto text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-mono font-bold">30</span>
+            <span>Medicine Stock Inventory</span>
+            <span className="ml-auto text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-mono font-bold">{inventory.length}</span>
           </button>
 
           <button
@@ -411,6 +565,34 @@ export default function PharmacyDashboard() {
                 </div>
 
                 {/* Available Inventory Grid */}
+                {inventory.length === 0 ? (
+                  <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center space-y-3">
+                    <p className="text-sm font-bold text-slate-700">Your Pharmacy Store inventory is currently empty.</p>
+                    <p className="text-xs text-slate-500">
+                      New store signups start clean with ₹0 revenue and empty stock. Add medicines manually or load the Top 30 Indian Medicines starter pack.
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setShowAddModal(true)}
+                        className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition inline-flex items-center gap-1.5"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>Add Medicine Batch</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInventory(TOP_30_INDIAN_MEDICINES);
+                          persistPharmacy({ inventory: TOP_30_INDIAN_MEDICINES });
+                        }}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition"
+                      >
+                        Load Top 30 Indian Medicines (100 units each)
+                      </button>
+                    </div>
+                  </div>
+                ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[600px] overflow-y-auto pr-1">
                   {inventory
                     .filter(item => {
@@ -459,6 +641,7 @@ export default function PharmacyDashboard() {
                       </div>
                     ))}
                 </div>
+                )}
               </div>
 
               {/* Right Column: POS Billing Cart */}
@@ -617,6 +800,17 @@ export default function PharmacyDashboard() {
                 </div>
 
                 <div className="flex items-center gap-2">
+                  {inventory.length === 0 && (
+                    <button
+                      onClick={() => {
+                        setInventory(TOP_30_INDIAN_MEDICINES);
+                        persistPharmacy({ inventory: TOP_30_INDIAN_MEDICINES });
+                      }}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition"
+                    >
+                      <span>Load Top 30 Indian Medicines (100 units each)</span>
+                    </button>
+                  )}
                   <button
                     onClick={() => setShowAddModal(true)}
                     className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700 transition"
@@ -643,7 +837,13 @@ export default function PharmacyDashboard() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {inventory.map((item) => (
+                    {inventory.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="py-10 text-center text-slate-400 text-xs">
+                          No medicine batches added yet. Click &quot;Add New Batch&quot; or &quot;Load Top 30 Indian Medicines&quot; above.
+                        </td>
+                      </tr>
+                    ) : inventory.map((item) => (
                       <tr key={item.id} className="hover:bg-slate-50">
                         <td className="py-3 px-4 font-bold text-slate-900">{item.medicine_name}</td>
                         <td className="py-3 px-4 text-slate-500">{item.category}</td>
@@ -690,14 +890,18 @@ export default function PharmacyDashboard() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl">
                   <span className="text-xs font-bold text-emerald-800">Safe Batches (Valid 2028-2029)</span>
-                  <h3 className="text-2xl font-black text-emerald-900 mt-1">28 Batches</h3>
-                  <p className="text-[11px] text-emerald-700 mt-1">Dolo, Augmentin, Pan 40, etc.</p>
+                  <h3 className="text-2xl font-black text-emerald-900 mt-1">
+                    {inventory.filter((i) => i.expiry_date >= '2028-01-01').length} Batches
+                  </h3>
+                  <p className="text-[11px] text-emerald-700 mt-1">Checked against live store inventory</p>
                 </div>
 
                 <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl">
-                  <span className="text-xs font-bold text-amber-800">Expiring Late 2027</span>
-                  <h3 className="text-2xl font-black text-amber-900 mt-1">2 Batches</h3>
-                  <p className="text-[11px] text-amber-700 mt-1">Telma 40 & Ascoril-D Syrup</p>
+                  <span className="text-xs font-bold text-amber-800">Expiring in 2027</span>
+                  <h3 className="text-2xl font-black text-amber-900 mt-1">
+                    {inventory.filter((i) => i.expiry_date >= '2027-01-01' && i.expiry_date < '2028-01-01').length} Batches
+                  </h3>
+                  <p className="text-[11px] text-amber-700 mt-1">Priority shelf rotation watch</p>
                 </div>
 
                 <div className="bg-rose-50 border border-rose-200 p-4 rounded-2xl">
@@ -746,6 +950,43 @@ export default function PharmacyDashboard() {
                   <span className="text-xs text-slate-500 font-bold uppercase">Invoices Issued</span>
                   <h3 className="text-2xl font-black text-slate-900 mt-1">{totalBillsIssued} Receipts</h3>
                   <p className="text-[11px] text-slate-500 mt-1">Average ₹{(totalSalesRevenue / (totalBillsIssued || 1)).toFixed(0)} / bill</p>
+                </div>
+              </div>
+
+              {/* Date, Day & Time Sales Ledger */}
+              <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+                <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                  <span className="font-bold text-xs uppercase tracking-wider text-slate-600">
+                    Date &amp; Time Wise POS Sales Ledger ({salesHistory.length})
+                  </span>
+                  <span className="text-xs text-slate-500">Day • Date • Time Recorded</span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {salesHistory.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-slate-400">
+                      No POS bills completed in this session yet. Complete a billing checkout to see date &amp; time wise receipts here.
+                    </div>
+                  ) : (
+                    salesHistory.map((sale) => (
+                      <div key={sale.invoice_number} className="p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                              {sale.invoice_number}
+                            </span>
+                            <span className="font-bold text-slate-900">{sale.customer_name}</span>
+                            <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                              {sale.paymentMethod}
+                            </span>
+                          </div>
+                          <p className="text-slate-500 mt-0.5">
+                            🕒 {sale.date} • {sale.items.length} item(s)
+                          </p>
+                        </div>
+                        <span className="text-sm font-black text-emerald-700">₹{sale.total.toFixed(2)}</span>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             </div>
@@ -802,7 +1043,7 @@ export default function PharmacyDashboard() {
                   <div>
                     <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Prescribed Medications</h4>
                     <div className="space-y-2">
-                      {tokenResult.medications.map((m: any, i: number) => (
+                      {tokenResult.medications.map((m, i: number) => (
                         <div key={i} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs">
                           <div>
                             <span className="font-bold text-slate-900">{m.name}</span>
@@ -844,7 +1085,7 @@ export default function PharmacyDashboard() {
             <div className="py-3 border-b border-dashed border-slate-300 space-y-1.5">
               <p className="text-[11px] text-slate-700">Customer: <strong>{completedSale.customer_name}</strong></p>
               <div className="space-y-1 mt-2">
-                {completedSale.items.map((it: any, i: number) => (
+                {completedSale.items.map((it, i: number) => (
                   <div key={i} className="flex justify-between">
                     <span>{it.qty}x {it.medicine_name}</span>
                     <span className="font-mono">₹{(it.unit_price * it.qty).toFixed(2)}</span>
@@ -969,7 +1210,7 @@ export default function PharmacyDashboard() {
               <button
                 onClick={() => {
                   if (newMed.medicine_name && newMed.batch_number) {
-                    setInventory([...inventory, {
+                    const updatedInv = [...inventory, {
                       id: `med-${Date.now()}`,
                       medicine_name: newMed.medicine_name,
                       generic_name: newMed.medicine_name,
@@ -982,7 +1223,9 @@ export default function PharmacyDashboard() {
                       reorder_alert_threshold: newMed.reorder_alert_threshold,
                       expiry_date: newMed.expiry_date,
                       manufacturer: 'Indian Pharma Co.'
-                    }]);
+                    }];
+                    setInventory(updatedInv);
+                    persistPharmacy({ inventory: updatedInv });
                     setShowAddModal(false);
                   }
                 }}

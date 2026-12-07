@@ -18,6 +18,8 @@ export interface QueueItem {
   is_emergency: boolean;
   status: 'waiting' | 'in_consultation' | 'completed';
   timeSlot?: string;
+  appointmentDate?: string;
+  checkedInAt?: string;
   branch?: string;
   whatsappConfirmed?: boolean;
 }
@@ -38,6 +40,7 @@ export interface CompletedConsultation {
   feeStatus: 'paid_in_cabin' | 'pending_at_desk' | 'paid_at_desk';
   paymentMethod?: string;
   completedAt: string;
+  completedAtIso?: string;
   dispenseTokenId: string;
   vitals?: VitalsSnapshot;
   consultDurationSec?: number;

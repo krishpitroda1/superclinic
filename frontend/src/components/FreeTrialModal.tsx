@@ -137,6 +137,7 @@ export default function FreeTrialModal({
       tenant_id: persistedTenantId,
       tenant_name: finalOrgName,
       tenant_type: planDetails.tenantType,
+      is_new_signup: true,
       plan: selectedPlan,
       billing_cycle: billingCycle,
       role,

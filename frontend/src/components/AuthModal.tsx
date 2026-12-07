@@ -84,6 +84,7 @@ export default function AuthModal({ isOpen, onClose, defaultType = 'clinic', onS
       tenant_id: isRegisteringNew ? `tenant-${Date.now()}` : selectedTenantId,
       tenant_name: tenantName,
       tenant_type: tenantType,
+      is_new_signup: isRegisteringNew,
       role,
       user_id: `user-${Date.now()}`,
       full_name: fullName,
