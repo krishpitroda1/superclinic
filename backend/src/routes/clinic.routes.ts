@@ -1,12 +1,8 @@
 import { Router, Request, Response } from 'express';
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from '../lib/supabase';
 import { requireAuth, requireTenantType, requireRole, emrAuditLogger } from '../middleware/auth';
 
 const router = Router();
-const supabase = createClient(
-  process.env.SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_ROLE_KEY || ''
-);
 
 // Enforce Clinic isolation on all clinic routes
 router.use(requireAuth, requireTenantType('clinic'));
@@ -20,7 +16,7 @@ router.get('/patients', requireRole(['clinic_admin', 'doctor', 'receptionist']),
   const { search, limit = 20, offset = 0 } = req.query;
   const tenantId = req.user!.tenant_id;
 
-  let query = supabase
+  let query = getSupabaseAdmin()
     .from('patients')
     .select('id, mrn, name, dob, gender, phone, blood_group, chronic_conditions, created_at')
     .eq('tenant_id', tenantId)
@@ -44,7 +40,7 @@ router.get('/patients/:id',
     const { id } = req.params;
     const tenantId = req.user!.tenant_id;
 
-    const { data, error } = await supabase
+    const { data, error } = await getSupabaseAdmin()
       .from('patients')
       .select(`
         *,
@@ -66,7 +62,7 @@ router.post('/patients', requireRole(['clinic_admin', 'receptionist']), async (r
   const tenantId = req.user!.tenant_id;
   const { mrn, name, dob, gender, phone, email, height_cm, weight_kg, blood_group, allergies, chronic_conditions, emergency_contact } = req.body;
 
-  const { data, error } = await supabase
+  const { data, error } = await getSupabaseAdmin()
     .from('patients')
     .insert({
       tenant_id: tenantId,
@@ -96,7 +92,7 @@ router.patch('/patients/:id', requireRole(['clinic_admin', 'doctor', 'receptioni
   const { id } = req.params;
   const tenantId = req.user!.tenant_id;
 
-  const { data, error } = await supabase
+  const { data, error } = await getSupabaseAdmin()
     .from('patients')
     .update(req.body)
     .eq('id', id)
@@ -117,7 +113,7 @@ router.get('/queue', requireRole(['clinic_admin', 'doctor', 'receptionist']), as
   const tenantId = req.user!.tenant_id;
   const date = req.query.date as string || new Date().toISOString().split('T')[0];
 
-  const { data, error } = await supabase
+  const { data, error } = await getSupabaseAdmin()
     .from('appointments')
     .select(`
       id,
@@ -143,6 +139,7 @@ router.post('/appointments', requireRole(['clinic_admin', 'receptionist']), asyn
   const tenantId = req.user!.tenant_id;
   const { patient_id, doctor_id, time_slot, is_emergency, reason_for_visit } = req.body;
 
+  const supabase = getSupabaseAdmin();
   // Compute token number for the doctor for that calendar day
   const dateStr = time_slot.split('T')[0];
   const { count } = await supabase
@@ -185,7 +182,7 @@ router.patch('/appointments/:id/status', requireRole(['clinic_admin', 'doctor', 
   if (status === 'in_consultation') updates.consultation_start_time = new Date().toISOString();
   if (status === 'completed') updates.consultation_end_time = new Date().toISOString();
 
-  const { data, error } = await supabase
+  const { data, error } = await getSupabaseAdmin()
     .from('appointments')
     .update(updates)
     .eq('id', id)
@@ -213,7 +210,7 @@ router.post('/prescriptions', requireRole(['doctor']), async (req: Request, res:
     return res.status(400).json({ error: `Invalid ICD-10 format: '${icd10_code}'. Expected format: e.g., 'J06.9' or 'E11.9'.` });
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await getSupabaseAdmin()
     .from('prescriptions')
     .insert({
       tenant_id: tenantId,
@@ -246,7 +243,7 @@ router.get('/prescriptions/:id',
     const { id } = req.params;
     const tenantId = req.user!.tenant_id;
 
-    const { data, error } = await supabase
+    const { data, error } = await getSupabaseAdmin()
       .from('prescriptions')
       .select(`
         *,
@@ -278,6 +275,7 @@ router.post('/invoices', requireRole(['clinic_admin', 'receptionist']), async (r
   // Generate Unique Invoice Number (e.g. INV-202611-001)
   const invoiceNumber = `INV-${Date.now().toString().slice(-6)}`;
 
+  const supabase = getSupabaseAdmin();
   // Create Invoice
   const { data: invoice, error: invError } = await supabase
     .from('clinic_invoices')
@@ -338,7 +336,7 @@ router.post('/whatsapp/broadcast', requireRole(['clinic_admin', 'receptionist'])
     status: 'queued'
   }));
 
-  const { data, error } = await supabase
+  const { data, error } = await getSupabaseAdmin()
     .from('whatsapp_broadcast_logs')
     .insert(entries)
     .select();
@@ -361,7 +359,7 @@ router.get('/reports/financial', requireRole(['clinic_admin']), async (req: Requ
   const endDate = end_date || new Date().toISOString();
 
   // Aggregate total revenue, payment method split, and doctor performance
-  const { data: invoices, error } = await supabase
+  const { data: invoices, error } = await getSupabaseAdmin()
     .from('clinic_invoices')
     .select('id, total_amount, payment_method, doctor_id, created_at')
     .eq('tenant_id', tenantId)

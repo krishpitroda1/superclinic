@@ -1,13 +1,9 @@
 import { Router, Request, Response } from 'express';
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from '../lib/supabase';
 import { requireAuth, requireTenantType, requireRole } from '../middleware/auth';
 import { PharmacySaleItemInput } from '../types';
 
 const router = Router();
-const supabase = createClient(
-  process.env.SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_ROLE_KEY || ''
-);
 
 // Enforce Pharmacy isolation on all pharmacy routes
 router.use(requireAuth, requireTenantType('pharmacy'));
@@ -21,7 +17,7 @@ router.get('/inventory', requireRole(['pharmacy_owner', 'pharmacist']), async (r
   const tenantId = req.user!.tenant_id;
   const { search, low_stock_only, category, limit = 50, offset = 0 } = req.query;
 
-  let query = supabase
+  let query = getSupabaseAdmin()
     .from('pharmacy_inventory')
     .select('*', { count: 'exact' })
     .eq('tenant_id', tenantId)
@@ -71,7 +67,7 @@ router.post('/inventory', requireRole(['pharmacy_owner', 'pharmacist']), async (
     is_prescription_required = true
   } = req.body;
 
-  const { data, error } = await supabase
+  const { data, error } = await getSupabaseAdmin()
     .from('pharmacy_inventory')
     .insert({
       tenant_id: tenantId,
@@ -105,7 +101,7 @@ router.patch('/inventory/:id', requireRole(['pharmacy_owner', 'pharmacist']), as
   const { id } = req.params;
   const tenantId = req.user!.tenant_id;
 
-  const { data, error } = await supabase
+  const { data, error } = await getSupabaseAdmin()
     .from('pharmacy_inventory')
     .update(req.body)
     .eq('id', id)
@@ -140,6 +136,7 @@ router.post('/pos/checkout', requireRole(['pharmacy_owner', 'pharmacist']), asyn
     return res.status(400).json({ error: 'Checkout cart is empty.' });
   }
 
+  const supabase = getSupabaseAdmin();
   // Generate Pharmacy Invoice Number
   const invoiceNumber = `POS-${Date.now().toString().slice(-7)}`;
 
@@ -234,7 +231,7 @@ router.post('/pos/checkout', requireRole(['pharmacy_owner', 'pharmacist']), asyn
 router.get('/prescriptions/token/:tokenId', requireRole(['pharmacy_owner', 'pharmacist']), async (req: Request, res: Response) => {
   const { tokenId } = req.params;
 
-  const { data: token, error } = await supabase
+  const { data: token, error } = await getSupabaseAdmin()
     .from('prescription_dispense_tokens')
     .select(`
       id,

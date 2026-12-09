@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSupabase } from '@/lib/supabase';
+import { callBackendService } from '@/lib/backendClient';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -79,10 +80,22 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Check private Express backend binding availability when configured
+    let backendSynced = false;
+    if (process.env.BACKEND_URL) {
+      try {
+        const backendHealth = await callBackendService('/api/v1/health', { cache: 'no-store' });
+        backendSynced = Boolean(backendHealth && backendHealth.ok);
+      } catch (err) {
+        console.warn('Backend binding call skipped:', err);
+      }
+    }
+
     return NextResponse.json({
       success: true,
       action,
       supabaseSynced,
+      backendSynced,
       timestamp: new Date().toISOString(),
       receiptRef: `SC-${Date.now().toString().slice(-6)}`
     });

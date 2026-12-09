@@ -1,12 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from '../lib/supabase';
 import { AuthenticatedUser, UserRole, TenantType } from '../types';
-
-// Supabase client instance (initialized with Service Role key for backend auth verification & audit inserts)
-const supabase = createClient(
-  process.env.SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_ROLE_KEY || ''
-);
 
 // Extend Express Request interface to include tenant & user context
 declare global {
@@ -29,6 +23,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       return;
     }
 
+    const supabase = getSupabaseAdmin();
     const token = authHeader.split(' ')[1];
     const { data: { user: authUser }, error: authError } = await supabase.auth.getUser(token);
 
@@ -150,7 +145,7 @@ export function emrAuditLogger(resourceType: 'PATIENT_EMR' | 'PRESCRIPTION' | 'B
       const userAgent = req.headers['user-agent'] || 'Unknown';
 
       // Non-blocking async audit insert
-      supabase.from('audit_logs').insert({
+      getSupabaseAdmin().from('audit_logs').insert({
         tenant_id: req.user.tenant_id,
         user_id: req.user.id,
         user_email: req.user.email,

@@ -1,11 +1,7 @@
 import { Router, Request, Response } from 'express';
-import { createClient } from '@supabase/supabase-js';
+import { getSupabaseAdmin } from '../lib/supabase';
 
 const router = Router();
-const supabase = createClient(
-  process.env.SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_ROLE_KEY || ''
-);
 
 /**
  * 1. Meta WhatsApp Cloud API Webhook Challenge Verification (GET)
@@ -61,7 +57,7 @@ router.post('/whatsapp', async (req: Request, res: Response) => {
               updatePayload.error_message = JSON.stringify(statusObj.errors || 'Delivery failed');
             }
 
-            await supabase
+            await getSupabaseAdmin()
               .from('whatsapp_broadcast_logs')
               .update(updatePayload)
               .eq('provider_message_id', providerMsgId);
@@ -81,7 +77,7 @@ router.post('/whatsapp', async (req: Request, res: Response) => {
         updatePayload.error_message = req.body.ErrorMessage || 'Twilio delivery failed';
       }
 
-      await supabase
+      await getSupabaseAdmin()
         .from('whatsapp_broadcast_logs')
         .update(updatePayload)
         .eq('provider_message_id', providerMsgId);
