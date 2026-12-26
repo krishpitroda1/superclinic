@@ -188,7 +188,7 @@ export function LabManagementPanel({
             </div>
           ) : labOrders.map((ord) => (
             <div key={ord.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
-              <div className="space-y-1 flex-1 min-w-[240px]">
+              <div className="space-y-1 w-full sm:flex-1 sm:min-w-[240px]">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-extrabold text-sm text-slate-900">{ord.patientName}</span>
                   <span className="text-[10px] font-mono bg-slate-100 text-slate-600 px-2 py-0.5 rounded">{ord.patientMrn}</span>

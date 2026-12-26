@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ShieldCheck, Database, Lock, Server, Cpu } from 'lucide-react';
+import { ShieldCheck, Database, Lock, Server, Cpu, Building2 } from 'lucide-react';
 
 export default function AboutSection() {
   return (
@@ -10,17 +10,21 @@ export default function AboutSection() {
         
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           <div className="lg:col-span-6">
-            <span className="text-xs font-bold text-teal-600 uppercase tracking-widest">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-xs font-bold mb-3">
+              <Building2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+              <span>Parent Company: MediTrack Software Solutions LLP</span>
+            </div>
+            <span className="block text-xs font-bold text-teal-600 uppercase tracking-widest">
               Built on Modern Architecture
             </span>
             <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight mt-2 mb-6">
               Empowering Healthcare Providers with Enterprise Grade Security
             </h2>
             <p className="text-slate-600 text-sm sm:text-base leading-relaxed mb-6">
-              SuperClinic was built to bridge the gap between private clinic OPD consultations and neighborhood retail pharmacies. By combining PostgreSQL Row-Level Security with modern decoupled services, we provide healthcare organizations with the highest tier of confidentiality and performance.
+              Developed and wholly owned by parent company <strong className="text-slate-900">MediTrack Software Solutions LLP</strong>, SuperClinic was built to bridge the gap between private clinic OPD consultations and neighborhood retail pharmacies. By combining PostgreSQL Row-Level Security with modern decoupled services, we provide healthcare organizations with the highest tier of confidentiality and performance.
             </p>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
                 <div className="flex items-center gap-2 text-teal-700 font-bold text-sm mb-1">
                   <Database className="w-4 h-4" />
@@ -55,7 +59,7 @@ export default function AboutSection() {
             </div>
           </div>
 
-          <div className="lg:col-span-6 bg-slate-900 rounded-3xl p-8 text-white border border-slate-800 shadow-2xl">
+          <div className="lg:col-span-6 bg-slate-900 rounded-3xl p-5 sm:p-8 text-white border border-slate-800 shadow-2xl">
             <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-teal-400" />
               <span>Multi-Tenancy Guardrail Guarantees</span>

@@ -27,16 +27,16 @@ export default function PricingSection({ onOpenTrial }: PricingSectionProps) {
           </p>
 
           {/* Monthly / Annual Toggle */}
-          <div className="mt-8 flex items-center justify-center gap-3">
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <span className={`text-xs font-semibold ${!isAnnual ? 'text-slate-900' : 'text-slate-500'}`}>Monthly Billing</span>
             <button
               onClick={() => setIsAnnual(!isAnnual)}
               aria-label="Toggle annual billing"
-              className="w-12 h-6 rounded-full bg-slate-900 p-1 relative transition-colors focus:outline-none"
+              className="w-12 h-6 rounded-full bg-slate-900 p-1 relative transition-colors focus:outline-none shrink-0"
             >
               <div className={`w-4 h-4 rounded-full bg-white transition-transform ${isAnnual ? 'translate-x-6' : 'translate-x-0'}`} />
             </button>
-            <span className={`text-xs font-semibold flex items-center gap-1.5 ${isAnnual ? 'text-slate-900' : 'text-slate-500'}`}>
+            <span className={`text-xs font-semibold flex flex-wrap items-center justify-center gap-1.5 ${isAnnual ? 'text-slate-900' : 'text-slate-500'}`}>
               Annual Billing
               <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full border border-emerald-200">
                 Save 10% Off
@@ -104,8 +104,8 @@ export default function PricingSection({ onOpenTrial }: PricingSectionProps) {
 
           {/* Plan 2: STANDALONE PHARMACY STORE (Direct to Store Owners!) */}
           <div className="rounded-3xl border-2 border-emerald-500 p-6 flex flex-col justify-between bg-white shadow-xl shadow-emerald-500/10 relative">
-            <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full shadow-sm flex items-center gap-1 whitespace-nowrap">
-              <Sparkles className="w-3 h-3" />
+            <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full shadow-sm flex items-center gap-1 max-w-[90%] text-center leading-tight">
+              <Sparkles className="w-3 h-3 shrink-0" />
               <span>Direct Pharmacy Purchase</span>
             </div>
 

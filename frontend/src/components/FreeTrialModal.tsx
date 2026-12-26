@@ -181,9 +181,19 @@ export default function FreeTrialModal({
           <>
             {/* Modal Top Banner */}
             <div className="bg-gradient-to-r from-slate-900 via-teal-950 to-emerald-950 px-7 py-6 text-white">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold mb-2">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                <span>FIRST 30 DAYS COMPLETELY FREE • ₹0 DUE TODAY</span>
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-10 h-10 rounded-xl bg-white p-1 flex items-center justify-center shadow-sm shrink-0">
+                  <img src="/superclinic-mark.png" alt="SuperClinic Logo" className="w-full h-full object-contain" />
+                </div>
+                <div>
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold">
+                    <Sparkles className="w-3 h-3 text-emerald-400" />
+                    <span>FIRST 30 DAYS COMPLETELY FREE • ₹0 DUE TODAY</span>
+                  </div>
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    SuperClinic by MediTrack Software Solutions LLP
+                  </p>
+                </div>
               </div>
               <h2 className="text-2xl font-extrabold tracking-tight">
                 Start Your 30-Day Free Trial

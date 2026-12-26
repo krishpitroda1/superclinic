@@ -4,7 +4,6 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
-  Stethoscope, 
   Users, 
   Clock, 
   FileText, 
@@ -31,6 +30,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { formatDayDateTime, formatLiveClock } from '@/lib/dateTime';
+import LanguageSwitcher from '@/components/LanguageSwitcher';
 import { Patient } from '@/types';
 import {
   QueueItem,
@@ -41,7 +41,6 @@ import {
   StaffAttendanceRow,
   SalaryCashbookEntry,
   BroadcastLogItem,
-  CLINIC_BRANCHES,
   APPOINTMENT_TIME_SLOTS,
   INDIAN_LAB_TESTS,
   DEFAULT_LOBBY_QUEUE,
@@ -70,7 +69,10 @@ export default function ClinicDashboard() {
     doctorName: 'Dr. Rajesh Sharma, MD',
     role: 'doctor'
   });
-  const [activeBranch, setActiveBranch] = useState<string>(CLINIC_BRANCHES[0]);
+  const [branches, setBranches] = useState<string[]>([]);
+  const [activeBranch, setActiveBranch] = useState<string>('');
+  const [showAddBranch, setShowAddBranch] = useState(false);
+  const [newBranchName, setNewBranchName] = useState('');
 
   // State
   const [patients, setPatients] = useState<Patient[]>([]);
@@ -169,6 +171,8 @@ export default function ClinicDashboard() {
     staffList: StaffAttendanceRow[];
     cashbook: SalaryCashbookEntry[];
     broadcastLogs: BroadcastLogItem[];
+    branches: string[];
+    activeBranch: string;
   }>) => {
     if (typeof window === 'undefined') return;
     try {
@@ -182,6 +186,8 @@ export default function ClinicDashboard() {
         staffList: overrides.staffList ?? staffList,
         cashbook: overrides.cashbook ?? cashbook,
         broadcastLogs: overrides.broadcastLogs ?? broadcastLogs,
+        branches: overrides.branches ?? branches,
+        activeBranch: overrides.activeBranch ?? activeBranch,
         timestamp: Date.now()
       };
       localStorage.setItem(storageKey, JSON.stringify(payload));
@@ -283,6 +289,8 @@ export default function ClinicDashboard() {
         if (Array.isArray(parsed.staffList)) setStaffList(parsed.staffList);
         if (Array.isArray(parsed.cashbook)) setCashbook(parsed.cashbook);
         if (Array.isArray(parsed.broadcastLogs)) setBroadcastLogs(parsed.broadcastLogs);
+        if (Array.isArray(parsed.branches)) setBranches(parsed.branches);
+        if (typeof parsed.activeBranch === 'string') setActiveBranch(parsed.activeBranch);
       } catch (err) {
         console.error('Data load error:', err);
       }
@@ -353,6 +361,8 @@ export default function ClinicDashboard() {
           if (Array.isArray(p.staffList)) setStaffList(p.staffList);
           if (Array.isArray(p.cashbook)) setCashbook(p.cashbook);
           if (Array.isArray(p.broadcastLogs)) setBroadcastLogs(p.broadcastLogs);
+          if (Array.isArray(p.branches)) setBranches(p.branches);
+          if (typeof p.activeBranch === 'string') setActiveBranch(p.activeBranch);
         }
       };
     }
@@ -370,6 +380,8 @@ export default function ClinicDashboard() {
           if (Array.isArray(p.staffList)) setStaffList(p.staffList);
           if (Array.isArray(p.cashbook)) setCashbook(p.cashbook);
           if (Array.isArray(p.broadcastLogs)) setBroadcastLogs(p.broadcastLogs);
+          if (Array.isArray(p.branches)) setBranches(p.branches);
+          if (typeof p.activeBranch === 'string') setActiveBranch(p.activeBranch);
         } catch (err) {
           console.error(err);
         }
@@ -558,7 +570,7 @@ export default function ClinicDashboard() {
   const handleShareWhatsAppRx = (rec: CompletedConsultation) => {
     const medsText = rec.medications.map((m) => `• ${m.name} (${m.frequency}, ${m.duration})`).join('\n');
     const msg = encodeURIComponent(
-      `*${tenantInfo.name}* (${activeBranch})\nDigital Prescription for *${rec.name}* (${rec.mrn})\nDiagnosis: ${rec.diagnosis} [${rec.icd10}]\n\n*Medicines:*\n${medsText}\n\nAdvice: ${rec.advice}\nPharmacy QR Token: ${rec.dispenseTokenId}`
+      `*${tenantInfo.name}*${activeBranch ? ` (${activeBranch})` : ''}\nDigital Prescription for *${rec.name}* (${rec.mrn})\nDiagnosis: ${rec.diagnosis} [${rec.icd10}]\n\n*Medicines:*\n${medsText}\n\nAdvice: ${rec.advice}\nPharmacy QR Token: ${rec.dispenseTokenId}`
     );
     const digits = (rec.phone || '+917016120398').replace(/\D/g, '');
     window.open(`https://wa.me/${digits}?text=${msg}`, '_blank');
@@ -668,23 +680,23 @@ export default function ClinicDashboard() {
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col text-slate-900">
       {/* Top Application Bar */}
-      <header className="bg-slate-900 text-white border-b border-slate-800 px-6 py-3.5 flex items-center justify-between shadow-md">
-        <div className="flex items-center gap-4">
-          <Link href="/" className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
+      <header className="bg-slate-900 text-white border-b border-slate-800 px-4 sm:px-6 py-3.5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 shadow-md">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link href="/" className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition shrink-0">
             <ArrowLeft className="w-5 h-5" />
           </Link>
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-teal-500 text-slate-950 flex items-center justify-center font-bold">
-              <Stethoscope className="w-5 h-5" />
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-white p-1 flex items-center justify-center shadow-sm shrink-0">
+              <img src="/superclinic-mark.png" alt="SuperClinic Logo" className="w-full h-full object-contain" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-bold text-base tracking-tight text-white">{tenantInfo.name}</h1>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-bold text-sm sm:text-base tracking-tight text-white break-words">{tenantInfo.name}</h1>
                 <span className="text-[10px] px-2 py-0.5 rounded bg-teal-900 text-teal-300 border border-teal-700 font-mono">
                   HOSPITAL HIS (₹ INR)
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-400 break-words">
                 {tenantInfo.role === 'doctor' 
                   ? `👨‍⚕️ ${tenantInfo.doctorName} • Doctor Cabin (OPD)` 
                   : tenantInfo.role === 'clinic_admin'
@@ -696,27 +708,97 @@ export default function ClinicDashboard() {
         </div>
 
         {/* Right Status & Hospital Switcher */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Live Day, Date & Time Badge */}
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 min-w-0 xl:justify-end">
+          {/* Live Day, Date & Time Badge (time ticks exempted from auto-retranslation to prevent flicker) */}
           <div className="hidden lg:flex items-center gap-2 bg-slate-800/90 px-3 py-1.5 rounded-xl border border-slate-700 text-[11px] font-mono">
             <Clock className="w-3.5 h-3.5 text-teal-400 shrink-0" />
             <span className="text-slate-200">{formatLiveClock(liveNow).dayDate}</span>
-            <span className="text-teal-300 font-bold">{formatLiveClock(liveNow).timeStr}</span>
+            <span className="text-teal-300 font-bold notranslate" translate="no">{formatLiveClock(liveNow).timeStr}</span>
           </div>
-          {/* Multi-Location Branch Switcher */}
-          <select
-            value={activeBranch}
-            onChange={(e) => setActiveBranch(e.target.value)}
-            aria-label="Select Clinic Branch"
-            className="bg-slate-800 text-teal-300 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none"
-          >
-            {CLINIC_BRANCHES.map((branch) => (
-              <option key={branch} value={branch}>{branch}</option>
-            ))}
-          </select>
+          {/* Multi-Location Branch Switcher — Only renders branches explicitly added by the clinic */}
+          {branches.length > 0 && !showAddBranch && (
+            <div className="flex items-center gap-1">
+              <select
+                value={activeBranch}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setActiveBranch(val);
+                  syncClinicState({ activeBranch: val });
+                }}
+                aria-label="Select Clinic Branch"
+                className="bg-slate-800 text-teal-300 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none max-w-[200px] notranslate"
+                translate="no"
+              >
+                {branches.map((branch) => (
+                  <option key={branch} value={branch}>{branch}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => setShowAddBranch(true)}
+                title="Add another clinic branch"
+                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-teal-300 border border-slate-700 transition"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {branches.length === 0 && !showAddBranch && (
+            <button
+              type="button"
+              onClick={() => setShowAddBranch(true)}
+              className="flex items-center gap-1 text-xs text-teal-300 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-xl border border-slate-700 transition"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>Add Branch</span>
+            </button>
+          )}
+
+          {showAddBranch && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const trimmed = newBranchName.trim();
+                if (!trimmed) return;
+                const nextBranches = branches.includes(trimmed) ? branches : [...branches, trimmed];
+                setBranches(nextBranches);
+                setActiveBranch(trimmed);
+                setNewBranchName('');
+                setShowAddBranch(false);
+                syncClinicState({ branches: nextBranches, activeBranch: trimmed });
+              }}
+              className="flex items-center gap-1.5 bg-slate-800 p-1 rounded-xl border border-teal-600/60"
+            >
+              <input
+                type="text"
+                value={newBranchName}
+                onChange={(e) => setNewBranchName(e.target.value)}
+                placeholder="Enter branch name..."
+                autoFocus
+                className="bg-slate-900 text-white text-xs px-2.5 py-1 rounded-lg border border-slate-700 focus:outline-none w-36 sm:w-44"
+              />
+              <button
+                type="submit"
+                className="px-2.5 py-1 rounded-lg bg-teal-500 text-slate-950 text-xs font-bold hover:bg-teal-400 transition"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddBranch(false);
+                  setNewBranchName('');
+                }}
+                className="px-2 py-1 rounded-lg text-slate-400 hover:text-white text-xs"
+              >
+                Cancel
+              </button>
+            </form>
+          )}
 
           {/* Quick Role Switcher Toggle */}
-          <div className="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700 text-xs">
+          <div className="flex flex-wrap items-center bg-slate-800 p-1 rounded-xl border border-slate-700 text-xs gap-1">
             <button
               type="button"
               onClick={() => handleSwitchRole('doctor')}
@@ -757,6 +839,8 @@ export default function ClinicDashboard() {
             <span className="text-slate-300">Lobby: <strong className="text-white">{lobbyQueue.length} Waiting</strong></span>
           </div>
 
+          <LanguageSwitcher variant="dark" compact menuAlign="left-on-mobile" />
+
           <button
             onClick={() => router.push('/')}
             className="flex items-center gap-1.5 text-xs text-teal-300 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-xl border border-slate-700 transition"
@@ -776,10 +860,10 @@ export default function ClinicDashboard() {
       </header>
 
       {/* Main Workspace */}
-      <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
+      <div className="flex-1 flex flex-col md:flex-row min-w-0">
         {/* Left Navigation Sidebar */}
-        <aside className="w-full md:w-64 bg-white border-r border-slate-200 p-4 space-y-1.5 shrink-0">
-          <div className="pb-2.5 mb-2 border-b border-slate-100 flex items-center justify-between">
+        <aside className="w-full md:w-64 bg-white border-b md:border-b-0 md:border-r border-slate-200 p-3 md:p-4 grid grid-cols-2 sm:grid-cols-3 md:flex md:flex-col gap-1.5 shrink-0">
+          <div className="pb-2.5 mb-1 col-span-2 sm:col-span-3 md:col-span-1 border-b border-slate-100 flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
               {tenantInfo.role === 'doctor' ? '👨‍⚕️ Doctor Portal' : '📋 Reception Portal'}
             </span>
@@ -914,7 +998,7 @@ export default function ClinicDashboard() {
         </aside>
 
         {/* Center Content Viewport */}
-        <main className="flex-1 p-6 overflow-y-auto">
+        <main className="flex-1 min-w-0 p-4 sm:p-6 overflow-y-auto">
           
           {/* TAB 1: RECEPTION LOBBY QUEUE & SMART APPOINTMENTS */}
           {activeTab === 'queue' && (
@@ -923,7 +1007,10 @@ export default function ClinicDashboard() {
                 <div>
                   <h2 className="text-xl font-extrabold text-slate-900">Reception Lobby &amp; Smart Appointments</h2>
                   <p className="text-xs text-slate-500 mt-1">
-                    Branch: <strong>{activeBranch}</strong> • Time-slot scheduling, vertical calendar view, &amp; instant doctor sync.
+                    {activeBranch ? (
+                      <>Branch: <strong>{activeBranch}</strong> • </>
+                    ) : null}
+                    Time-slot scheduling, vertical calendar view, &amp; instant doctor sync.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -983,7 +1070,7 @@ export default function ClinicDashboard() {
                 <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
                   <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
                     <span className="font-bold text-xs uppercase tracking-wider text-slate-600">
-                      Vertical OPD Time-Slot Schedule ({activeBranch})
+                      Vertical OPD Time-Slot Schedule ({activeBranch || tenantInfo.name})
                     </span>
                     <span className="text-xs text-slate-500">15-min Slot Cadence</span>
                   </div>
@@ -1779,7 +1866,7 @@ export default function ClinicDashboard() {
           {activeTab === 'reports' && (
             <FinancialReportsTallyPanel
               tenantName={tenantInfo.name}
-              activeBranch={activeBranch}
+              activeBranch={activeBranch || tenantInfo.name}
               consultHistory={consultHistory}
               labOrders={labOrders}
               referrals={referrals}
@@ -1799,7 +1886,7 @@ export default function ClinicDashboard() {
                 Smart Time-Slot Booking
               </span>
               <h3 className="text-lg font-extrabold text-slate-900 mt-1">Book OPD Appointment</h3>
-              <p className="text-xs text-slate-500">Branch: {activeBranch}</p>
+              <p className="text-xs text-slate-500">{activeBranch ? `Branch: ${activeBranch}` : tenantInfo.name}</p>
             </div>
 
             <form onSubmit={handleBookAppointment} className="space-y-3 text-xs">
@@ -1986,13 +2073,18 @@ export default function ClinicDashboard() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
           <div className="bg-white rounded-3xl max-w-2xl w-full p-8 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
             {/* Header with Hospital Branding */}
-            <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
-              <div>
-                <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight">{tenantInfo.name}</h3>
-                <p className="text-xs text-slate-500">
-                  {activeBranch} • Ahmedabad, Gujarat, India • Tel: +91-7016120398
-                </p>
-                <p className="text-xs text-teal-700 font-bold mt-0.5">{tenantInfo.doctorName} (MCI Reg # IND-2026-99)</p>
+            <div className="border-b-2 border-slate-900 pb-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl border border-slate-200 bg-white p-1 shrink-0 flex items-center justify-center">
+                  <img src="/superclinic-mark.png" alt="SuperClinic Logo" className="w-full h-full object-contain" />
+                </div>
+                <div>
+                  <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight">{tenantInfo.name}</h3>
+                  <p className="text-xs text-slate-500">
+                    {activeBranch ? `${activeBranch} • ` : ''}Ahmedabad, Gujarat, India • Tel: +91-7016120398
+                  </p>
+                  <p className="text-xs text-teal-700 font-bold mt-0.5">{tenantInfo.doctorName} (MCI Reg # IND-2026-99)</p>
+                </div>
               </div>
               <div className="text-right">
                 <span className="text-3xl font-black text-teal-700">Rx</span>
@@ -2009,9 +2101,9 @@ export default function ClinicDashboard() {
             </div>
 
             {/* Prescribed Items */}
-            <div className="my-6">
+            <div className="my-6 overflow-x-auto">
               <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Medication Schedule</h4>
-              <table className="w-full text-xs text-left">
+              <table className="w-full min-w-[460px] text-xs text-left">
                 <thead className="border-b border-slate-200 text-slate-500">
                   <tr>
                     <th className="py-2">Medicine</th>
@@ -2039,7 +2131,7 @@ export default function ClinicDashboard() {
             </div>
 
             {/* The Standout QR Bridge Callout */}
-            <div className="p-4 rounded-2xl bg-slate-900 text-white flex items-center justify-between gap-4">
+            <div className="p-4 rounded-2xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-4">
               <div>
                 <span className="text-[10px] uppercase font-mono text-teal-400 bg-teal-950 px-2 py-0.5 rounded border border-teal-800">
                   SECURE PHARMACY STORE QR TOKEN
@@ -2055,6 +2147,10 @@ export default function ClinicDashboard() {
                 <QrCode className="w-14 h-14" />
               </div>
             </div>
+
+            <p className="mt-3 text-center text-[10px] text-slate-400">
+              Powered by SuperClinic • Parent Company: MediTrack Software Solutions LLP
+            </p>
 
             {/* Action Buttons */}
             <div className="mt-6 flex flex-wrap justify-end gap-3">

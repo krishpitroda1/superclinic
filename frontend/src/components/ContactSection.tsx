@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Send, CheckCircle2, Phone, Mail, MapPin } from 'lucide-react';
+import { Send, CheckCircle2, Phone, Mail, MapPin, Building2 } from 'lucide-react';
 
 export default function ContactSection() {
   const [submitted, setSubmitted] = useState(false);
@@ -37,6 +37,16 @@ export default function ContactSection() {
             </p>
 
             <div className="space-y-4 text-sm text-slate-700">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                  <Building2 className="w-5 h-5 text-teal-400" />
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500 font-medium">Parent Company (Product Rights)</p>
+                  <p className="font-bold text-slate-900">MediTrack Software Solutions LLP</p>
+                </div>
+              </div>
+
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center shrink-0">
                   <Mail className="w-5 h-5" />

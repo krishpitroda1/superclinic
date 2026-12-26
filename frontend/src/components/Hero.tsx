@@ -29,15 +29,15 @@ export default function Hero({ onOpenAuth, onOpenTrial }: HeroProps) {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Top badge */}
         <div className="flex justify-center mb-6">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white border border-teal-200 shadow-sm text-xs font-semibold text-teal-800">
-            <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+          <div className="inline-flex flex-wrap items-center justify-center gap-2 px-4 py-1.5 rounded-full bg-white border border-teal-200 shadow-sm text-xs font-semibold text-teal-800 text-center max-w-full">
+            <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
             <span>Next-Gen Multi-Hospital & Pharmacy Store SaaS Platform</span>
           </div>
         </div>
 
         {/* Hero Headline */}
         <div className="text-center max-w-4xl mx-auto mb-10">
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 tracking-tight leading-[1.15]">
+          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 tracking-tight leading-[1.22] sm:leading-[1.15]">
             Run Your Clinic with <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-600 to-emerald-600">Precision</span>.
             <br />
             Power Your Pharmacy Store with <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 to-teal-700">Speed</span>.
@@ -94,25 +94,25 @@ export default function Hero({ onOpenAuth, onOpenTrial }: HeroProps) {
         <div className="mt-8 max-w-5xl mx-auto">
           {/* Switch Toggle */}
           <div className="flex justify-center mb-4">
-            <div className="inline-flex p-1.5 rounded-2xl bg-slate-200/80 backdrop-blur border border-slate-300 shadow-inner">
+            <div className="inline-flex flex-col sm:flex-row w-full sm:w-auto gap-1 p-1.5 rounded-2xl bg-slate-200/80 backdrop-blur border border-slate-300 shadow-inner">
               <button
                 onClick={() => setActivePreview('clinic')}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${activePreview === 'clinic'
-                    ? 'bg-white text-teal-700 shadow-md scale-[1.02]'
+                className={`flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-center leading-snug transition-all ${activePreview === 'clinic'
+                    ? 'bg-white text-teal-700 shadow-md scale-[1.01]'
                     : 'text-slate-600 hover:text-slate-900'
                   }`}
               >
-                <Stethoscope className="w-4 h-4 text-teal-600" />
+                <Stethoscope className="w-4 h-4 text-teal-600 shrink-0" />
                 <span>Clinic HIS: Live Queue & EMR</span>
               </button>
               <button
                 onClick={() => setActivePreview('pharmacy')}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${activePreview === 'pharmacy'
-                    ? 'bg-white text-emerald-700 shadow-md scale-[1.02]'
+                className={`flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-center leading-snug transition-all ${activePreview === 'pharmacy'
+                    ? 'bg-white text-emerald-700 shadow-md scale-[1.01]'
                     : 'text-slate-600 hover:text-slate-900'
                   }`}
               >
-                <Pill className="w-4 h-4 text-emerald-600" />
+                <Pill className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>Pharmacy Store: Stock, Expiry & Billing</span>
               </button>
             </div>
@@ -121,18 +121,18 @@ export default function Hero({ onOpenAuth, onOpenTrial }: HeroProps) {
           {/* Preview Window Shell */}
           <div className="rounded-2xl border border-slate-300/80 bg-white shadow-2xl shadow-slate-300/60 overflow-hidden">
             {/* Window header */}
-            <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-rose-500" />
-                <div className="w-3 h-3 rounded-full bg-amber-500" />
-                <div className="w-3 h-3 rounded-full bg-emerald-500" />
-                <span className="ml-3 text-xs font-mono text-slate-400">
+            <div className="bg-slate-900 text-white px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <div className="w-3 h-3 rounded-full bg-rose-500 shrink-0" />
+                <div className="w-3 h-3 rounded-full bg-amber-500 shrink-0" />
+                <div className="w-3 h-3 rounded-full bg-emerald-500 shrink-0" />
+                <span className="ml-2 sm:ml-3 text-xs font-mono text-slate-400 truncate min-w-0">
                   {activePreview === 'clinic'
                     ? 'https://superclinic.app/clinic?tenant=apollo-hospital'
                     : 'https://superclinic.app/pharmacy?tenant=apex-care-pharmacy'}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-teal-400 font-mono">
                   Tenant-Type: {activePreview.toUpperCase()}
                 </span>
@@ -143,7 +143,7 @@ export default function Hero({ onOpenAuth, onOpenTrial }: HeroProps) {
             </div>
 
             {/* Simulated Live Viewport */}
-            <div className="p-6 bg-slate-50/60 min-h-[380px]">
+            <div className="p-4 sm:p-6 bg-slate-50/60 min-h-[340px]">
               {activePreview === 'clinic' ? (
                 /* Clinic HIS Preview */
                 <div className="space-y-4">

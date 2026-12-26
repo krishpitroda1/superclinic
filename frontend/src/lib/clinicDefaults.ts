@@ -111,11 +111,8 @@ export interface BroadcastLogItem {
   status: string;
 }
 
-export const CLINIC_BRANCHES = [
-  'Ahmedabad Main (Navrangpura)',
-  'SG Highway Branch',
-  'Satellite Polyclinic'
-];
+// Default branches start empty so hospitals only see branches they explicitly add
+export const CLINIC_BRANCHES: string[] = [];
 
 export const APPOINTMENT_TIME_SLOTS = [
   '09:30 AM',
@@ -154,7 +151,7 @@ export const DEFAULT_LOBBY_QUEUE: QueueItem[] = [
     is_emergency: true,
     status: 'waiting',
     timeSlot: '09:30 AM',
-    branch: 'Ahmedabad Main (Navrangpura)',
+    branch: '',
     whatsappConfirmed: true
   },
   {
@@ -169,7 +166,7 @@ export const DEFAULT_LOBBY_QUEUE: QueueItem[] = [
     is_emergency: false,
     status: 'waiting',
     timeSlot: '10:00 AM',
-    branch: 'Ahmedabad Main (Navrangpura)',
+    branch: '',
     whatsappConfirmed: true
   },
   {
@@ -184,7 +181,7 @@ export const DEFAULT_LOBBY_QUEUE: QueueItem[] = [
     is_emergency: false,
     status: 'waiting',
     timeSlot: '10:30 AM',
-    branch: 'Ahmedabad Main (Navrangpura)',
+    branch: '',
     whatsappConfirmed: false
   }
 ];
@@ -212,7 +209,7 @@ export const DEFAULT_CONSULT_HISTORY: CompletedConsultation[] = [
     vitals: { bp: '138/88', pulse: '78', tempF: '98.4', spo2: '99', weightKg: '64' },
     consultDurationSec: 420,
     orderedLabs: ['Lipid Profile (Complete)'],
-    branch: 'Ahmedabad Main (Navrangpura)'
+    branch: ''
   }
 ];
 

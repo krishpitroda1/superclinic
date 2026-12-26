@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Stethoscope, ShieldCheck, Heart } from 'lucide-react';
+import { ShieldCheck, Heart, Building2 } from 'lucide-react';
 
 export default function Footer() {
   return (
@@ -12,13 +12,23 @@ export default function Footer() {
           {/* Brand */}
           <div className="lg:col-span-2">
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-9 h-9 rounded-xl bg-teal-500 flex items-center justify-center text-slate-950 font-bold">
-                <Stethoscope className="w-5 h-5" />
+              <div className="w-11 h-11 rounded-xl bg-white p-1.5 flex items-center justify-center shadow-sm shrink-0">
+                <img
+                  src="/superclinic-mark.png"
+                  alt="SuperClinic Logo"
+                  className="w-full h-full object-contain"
+                />
               </div>
-              <span className="font-extrabold text-lg text-white">SuperClinic & Pharmacy Store</span>
+              <div>
+                <span className="font-extrabold text-lg text-white block leading-tight">SuperClinic &amp; Pharmacy Store</span>
+                <span className="text-[11px] text-teal-400 font-semibold flex items-center gap-1 mt-0.5">
+                  <Building2 className="w-3 h-3 shrink-0" />
+                  <span>Parent Company: MediTrack Software Solutions LLP</span>
+                </span>
+              </div>
             </div>
             <p className="text-slate-400 text-xs sm:text-sm leading-relaxed max-w-sm mb-4">
-              Unified multi-tenant cloud software for Indian healthcare providers and retail pharmacies. Deploy independently as a Clinic HIS, standalone Pharmacy Store POS, or together with automated prescription QR dispensing.
+              A flagship healthcare software product of <strong className="text-slate-200">MediTrack Software Solutions LLP</strong>. Unified multi-tenant cloud software for Indian healthcare providers and retail pharmacies. Deploy independently as a Clinic HIS, standalone Pharmacy Store POS, or together with automated prescription QR dispensing.
             </p>
             <div className="space-y-1.5 text-xs text-slate-400">
               <div className="flex items-center gap-2">
@@ -67,13 +77,14 @@ export default function Footer() {
               <li><a href="#pricing" className="hover:text-white transition">Pricing in ₹ INR</a></li>
               <li><a href="#faq" className="hover:text-white transition">FAQ Documentation</a></li>
               <li><a href="#contact" className="hover:text-white transition">Enterprise SLA</a></li>
+              <li className="pt-1 text-slate-300 font-semibold">MediTrack Software Solutions LLP</li>
             </ul>
           </div>
 
         </div>
 
         <div className="pt-8 border-t border-slate-900 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-4">
-          <p>© {new Date().getFullYear()} SuperClinic & Pharmacy Store Technologies. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} MediTrack Software Solutions LLP. All rights reserved.</p>
           <p className="flex items-center gap-1">
             <span>Built with</span>
             <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" />

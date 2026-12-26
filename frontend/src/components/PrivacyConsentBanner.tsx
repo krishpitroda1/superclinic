@@ -51,7 +51,7 @@ export default function PrivacyConsentBanner() {
         </div>
 
         <p className="text-xs text-slate-600 leading-relaxed">
-          SuperClinic uses strictly necessary storage to keep your clinical &amp; pharmacy session secure, and optional preferences to enhance speed. We never use patient medical history for ad targeting.
+          SuperClinic (by MediTrack Software Solutions LLP) uses strictly necessary storage to keep your clinical &amp; pharmacy session secure, and optional preferences to enhance speed. We never use patient medical history for ad targeting.
         </p>
 
         {showPreferences && (

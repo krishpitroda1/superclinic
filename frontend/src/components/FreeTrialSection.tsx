@@ -11,7 +11,7 @@ export default function FreeTrialSection({ onOpenTrial }: FreeTrialSectionProps)
   return (
     <section id="free-trial" className="py-20 bg-white relative overflow-hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="relative rounded-3xl bg-gradient-to-br from-slate-900 via-teal-950 to-emerald-950 p-8 sm:p-12 lg:p-14 text-white shadow-2xl overflow-hidden border border-teal-800/40">
+        <div className="relative rounded-3xl bg-gradient-to-br from-slate-900 via-teal-950 to-emerald-950 p-5 sm:p-12 lg:p-14 text-white shadow-2xl overflow-hidden border border-teal-800/40">
           {/* Subtle decorative glows */}
           <div className="absolute -top-24 -right-24 w-96 h-96 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-teal-500/20 rounded-full blur-3xl pointer-events-none" />
@@ -53,8 +53,8 @@ export default function FreeTrialSection({ onOpenTrial }: FreeTrialSectionProps)
 
             {/* Right Interactive Signup Card */}
             <div className="lg:col-span-5">
-              <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-3xl p-6 sm:p-7 space-y-5 shadow-xl">
-                <div className="flex items-center justify-between border-b border-white/10 pb-4">
+              <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-3xl p-5 sm:p-7 space-y-5 shadow-xl">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-4">
                   <div>
                     <p className="text-xs font-semibold text-emerald-300 uppercase tracking-wider">Instant Trial Activation</p>
                     <h3 className="text-xl font-extrabold text-white mt-0.5">₹0 for First 30 Days</h3>

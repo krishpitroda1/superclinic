@@ -119,9 +119,19 @@ export default function AuthModal({ isOpen, onClose, defaultType = 'clinic', onS
 
         {/* Modal Header */}
         <div className="p-6 bg-slate-50 border-b border-slate-200">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-100 text-teal-800 text-[11px] font-bold mb-2">
-            <ShieldCheck className="w-3.5 h-3.5 text-teal-600" />
-            <span>MULTI-TENANT SAAS AUTHENTICATION</span>
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 p-1 flex items-center justify-center shadow-sm shrink-0">
+              <img src="/superclinic-mark.png" alt="SuperClinic Logo" className="w-full h-full object-contain" />
+            </div>
+            <div>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[10px] font-bold">
+                <ShieldCheck className="w-3 h-3 text-teal-600" />
+                <span>MULTI-TENANT SAAS AUTHENTICATION</span>
+              </div>
+              <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                SuperClinic • MediTrack Software Solutions LLP
+              </p>
+            </div>
           </div>
           <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">
             Sign In to Your Healthcare Organization
