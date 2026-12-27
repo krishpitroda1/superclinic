@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   X,
@@ -10,11 +10,21 @@ import {
   Building2,
   Stethoscope,
   Pill,
-  PlusCircle,
   User,
   Mail,
-  CheckCircle2
+  CheckCircle2,
+  AlertCircle,
+  Sparkles,
+  UserPlus
 } from 'lucide-react';
+import {
+  AccountRecord,
+  UserRole,
+  detectWorkspaceRoute,
+  findLocalAccount,
+  getRoleDisplayLabel,
+  saveLocalAccount
+} from '@/lib/authDirectory';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -23,86 +33,213 @@ interface AuthModalProps {
   onSwitchToTrial?: () => void;
 }
 
-const REGISTERED_HOSPITALS = [
-  { id: '11111111-1111-1111-1111-111111111111', name: 'Apollo Multi-Speciality Hospital', city: 'Mumbai', type: 'clinic' },
-  { id: 'hosp-city-health', name: 'City Health Clinic', city: 'Delhi', type: 'clinic' },
-  { id: 'hosp-fortis', name: 'Fortis Healthcare Center', city: 'Bangalore', type: 'clinic' },
-  { id: 'hosp-max', name: 'Max Super Specialty Hospital', city: 'Hyderabad', type: 'clinic' },
-];
-
-const REGISTERED_PHARMACIES = [
-  { id: '22222222-2222-2222-2222-222222222222', name: 'Apex Care Pharmacy Store', city: 'Mumbai', type: 'pharmacy' },
-  { id: 'pharm-medplus', name: 'MedPlus Chemist & Druggist', city: 'Hyderabad', type: 'pharmacy' },
-  { id: 'pharm-apollo-ret', name: 'Apollo Pharmacy Retail Store', city: 'Bangalore', type: 'pharmacy' },
-];
-
-export default function AuthModal({ isOpen, onClose, defaultType = 'clinic', onSwitchToTrial }: AuthModalProps) {
+export default function AuthModal({
+  isOpen,
+  onClose,
+  defaultType = 'clinic',
+  onSwitchToTrial
+}: AuthModalProps) {
   const router = useRouter();
-  const [tenantType, setTenantType] = useState<'clinic' | 'pharmacy'>(defaultType);
-  const [selectedTenantId, setSelectedTenantId] = useState<string>(
-    defaultType === 'clinic' ? REGISTERED_HOSPITALS[0].id : REGISTERED_PHARMACIES[0].id
-  );
-  const [customTenantName, setCustomTenantName] = useState('');
-  const [isRegisteringNew, setIsRegisteringNew] = useState(false);
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
 
-  // User credentials
-  const [role, setRole] = useState<string>(tenantType === 'clinic' ? 'doctor' : 'pharmacist');
-  const [fullName, setFullName] = useState(tenantType === 'clinic' ? 'Dr. Rajesh Sharma' : 'Alex Chemist');
-  const [email, setEmail] = useState('doctor@apollohospital.com');
-  const [password, setPassword] = useState('password123');
+  // Sign In fields (strictly empty by default — Gmail + Password auto-detects Hospital/Pharmacy & Role)
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [detectedBanner, setDetectedBanner] = useState<string | null>(null);
+
+  // New Buyer Sign Up fields (zero dropdowns, clean text inputs)
+  const [signupType, setSignupType] = useState<'clinic' | 'pharmacy'>(defaultType);
+  const [orgName, setOrgName] = useState('');
+  const [signupRole, setSignupRole] = useState<UserRole>(
+    defaultType === 'pharmacy' ? 'pharmacy_owner' : 'doctor'
+  );
+  const [fullName, setFullName] = useState('');
+  const [signupEmail, setSignupEmail] = useState('');
+  const [signupPassword, setSignupPassword] = useState('');
+  const [signupError, setSignupError] = useState('');
+
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setAuthMode('login');
+    setLoginEmail('');
+    setLoginPassword('');
+    setLoginError('');
+    setDetectedBanner(null);
+
+    setSignupType(defaultType);
+    setOrgName('');
+    setSignupRole(defaultType === 'pharmacy' ? 'pharmacy_owner' : 'doctor');
+    setFullName('');
+    setSignupEmail('');
+    setSignupPassword('');
+    setSignupError('');
+    setLoading(false);
+  }, [isOpen, defaultType]);
 
   if (!isOpen) return null;
 
-  const handleTenantTypeChange = (type: 'clinic' | 'pharmacy') => {
-    setTenantType(type);
-    setIsRegisteringNew(false);
-    if (type === 'clinic') {
-      setSelectedTenantId(REGISTERED_HOSPITALS[0].id);
-      setRole('doctor');
-      setFullName('Dr. Rajesh Sharma');
-      setEmail('doctor@apollohospital.com');
-    } else {
-      setSelectedTenantId(REGISTERED_PHARMACIES[0].id);
-      setRole('pharmacist');
-      setFullName('Alex (Store Owner)');
-      setEmail('alex@apexpharmacy.com');
-    }
-  };
-
-  const handleAuthenticate = (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-
-    const activeTenantList = tenantType === 'clinic' ? REGISTERED_HOSPITALS : REGISTERED_PHARMACIES;
-    const selectedObj = activeTenantList.find(t => t.id === selectedTenantId);
-    const tenantName = isRegisteringNew
-      ? (customTenantName || (tenantType === 'clinic' ? 'New Healthcare Clinic' : 'New Pharmacy Store'))
-      : (selectedObj?.name || (tenantType === 'clinic' ? 'Apollo Multi-Speciality Hospital' : 'Apex Care Pharmacy Store'));
+  const completeSignInSession = (account: AccountRecord) => {
+    const resolvedType: 'clinic' | 'pharmacy' =
+      account.role === 'pharmacist' ||
+      account.role === 'pharmacy_owner' ||
+      account.tenant_type === 'pharmacy'
+        ? 'pharmacy'
+        : 'clinic';
 
     const sessionData = {
-      tenant_id: isRegisteringNew ? `tenant-${Date.now()}` : selectedTenantId,
-      tenant_name: tenantName,
-      tenant_type: tenantType,
-      is_new_signup: isRegisteringNew,
-      role,
-      user_id: `user-${Date.now()}`,
-      full_name: fullName,
-      email,
+      tenant_id: account.tenant_id,
+      tenant_name: account.tenant_name,
+      tenant_type: resolvedType,
+      is_new_signup: account.is_new_signup ?? true,
+      role: account.role,
+      account_role: account.role,
+      user_id: account.user_id,
+      full_name: account.full_name,
+      email: account.email,
       currency: 'INR'
     };
 
     localStorage.setItem('superclinic_session', JSON.stringify(sessionData));
+    setDetectedBanner(
+      `Detected ${account.tenant_name} • ${getRoleDisplayLabel(account.role)}`
+    );
 
+    const targetRoute = detectWorkspaceRoute(account.role, account.tenant_type);
     setTimeout(() => {
       setLoading(false);
       onClose();
-      if (tenantType === 'clinic') {
-        router.push('/clinic');
-      } else {
-        router.push('/pharmacy');
+      router.push(targetRoute);
+    }, 550);
+  };
+
+  const handleSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError('');
+    setDetectedBanner(null);
+
+    const normalizedEmail = loginEmail.trim().toLowerCase();
+    if (!normalizedEmail || !loginPassword) {
+      setLoginError('Please enter your Gmail / Email ID and password.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: normalizedEmail, password: loginPassword })
+      });
+      const data = await res.json();
+
+      if (res.ok && data?.success && data?.user) {
+        const account: AccountRecord = {
+          ...data.user,
+          password: loginPassword,
+        };
+        saveLocalAccount(account);
+        completeSignInSession(account);
+        return;
       }
-    }, 450);
+
+      if (res.status === 401 || res.status === 403) {
+        setLoading(false);
+        setLoginError(data?.error || 'Invalid Gmail / Email ID or password.');
+        return;
+      }
+
+      // Fallback check against local organization & staff directory
+      const localMatch = findLocalAccount(normalizedEmail, loginPassword);
+      if (localMatch) {
+        completeSignInSession(localMatch);
+        return;
+      }
+
+      setLoading(false);
+      setLoginError(
+        'No account found for this Gmail / Email ID or password is incorrect. New buyers can Sign Up above, or staff can ask their Doctor / Admin to add their Gmail.'
+      );
+    } catch {
+      const localMatch = findLocalAccount(normalizedEmail, loginPassword);
+      if (localMatch) {
+        completeSignInSession(localMatch);
+        return;
+      }
+      setLoading(false);
+      setLoginError('Unable to verify credentials right now. Please try again.');
+    }
+  };
+
+  const handleSignup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSignupError('');
+
+    const trimmedOrg = orgName.trim();
+    const trimmedName = fullName.trim();
+    const normalizedEmail = signupEmail.trim().toLowerCase();
+
+    if (!trimmedOrg || !trimmedName || !normalizedEmail || signupPassword.length < 6) {
+      setSignupError('Please fill Organization Name, Full Name, Gmail ID, and a password (6+ characters).');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch('/api/trial-signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orgName: trimmedOrg,
+          fullName: trimmedName,
+          email: normalizedEmail,
+          password: signupPassword,
+          role: signupRole,
+          selectedPlan: signupType === 'pharmacy' ? 'pharmacy' : 'clinic',
+          billingCycle: 'annual',
+          tenantType: signupType
+        })
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setLoading(false);
+        setSignupError(data?.error || 'Could not create account.');
+        return;
+      }
+
+      const account: AccountRecord = {
+        user_id: data?.user?.user_id || `user-${Date.now()}`,
+        email: normalizedEmail,
+        password: signupPassword,
+        full_name: trimmedName,
+        role: signupRole,
+        tenant_id: data?.tenant?.id || data?.user?.tenant_id || `tenant-${Date.now()}`,
+        tenant_name: data?.tenant?.name || trimmedOrg,
+        tenant_type: signupType,
+        is_new_signup: true
+      };
+
+      saveLocalAccount(account);
+      completeSignInSession(account);
+    } catch {
+      const fallbackTenantId = `tenant-${Date.now()}`;
+      const account: AccountRecord = {
+        user_id: `user-${Date.now()}`,
+        email: normalizedEmail,
+        password: signupPassword,
+        full_name: trimmedName,
+        role: signupRole,
+        tenant_id: fallbackTenantId,
+        tenant_name: trimmedOrg,
+        tenant_type: signupType,
+        is_new_signup: true
+      };
+      saveLocalAccount(account);
+      completeSignInSession(account);
+    }
   };
 
   return (
@@ -112,6 +249,7 @@ export default function AuthModal({ isOpen, onClose, defaultType = 'clinic', onS
         {/* Close Button */}
         <button
           onClick={onClose}
+          aria-label="Close sign in dialog"
           className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
         >
           <X className="w-5 h-5" />
@@ -126,216 +264,286 @@ export default function AuthModal({ isOpen, onClose, defaultType = 'clinic', onS
             <div>
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[10px] font-bold">
                 <ShieldCheck className="w-3 h-3 text-teal-600" />
-                <span>MULTI-TENANT SAAS AUTHENTICATION</span>
+                <span>GMAIL AUTO-DETECT SAAS LOGIN</span>
               </div>
               <p className="text-[11px] text-slate-500 font-medium mt-0.5">
                 SuperClinic • MediTrack Software Solutions LLP
               </p>
             </div>
           </div>
+
           <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">
-            Sign In to Your Healthcare Organization
+            {authMode === 'login' ? 'Sign In with Your Gmail / Email' : 'Create Hospital or Pharmacy Account'}
           </h3>
           <p className="text-xs text-slate-500 mt-1">
-            Select your Hospital / Clinic or Independent Pharmacy Store workspace.
+            {authMode === 'login'
+              ? 'We automatically detect your Hospital / Pharmacy Store and your Role (Doctor, Receptionist, Admin, Pharmacist, or Owner).'
+              : 'Buyers & Admins can sign up cleanly and later add staff members (Reception, Doctors, Pharmacists) using their Gmail IDs.'}
           </p>
 
-          {/* Tenant Type Selector */}
+          {/* Sign In vs New Buyer Sign Up Tabs */}
           <div className="mt-4 grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-200/80">
             <button
               type="button"
-              onClick={() => handleTenantTypeChange('clinic')}
-              className={`py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition ${tenantType === 'clinic' ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                }`}
+              onClick={() => {
+                setAuthMode('login');
+                setLoginError('');
+              }}
+              className={`py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition ${
+                authMode === 'login'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
-              <Stethoscope className="w-4 h-4 text-teal-600" />
-              <span>Hospital / Clinic</span>
+              <Mail className="w-3.5 h-3.5 text-teal-600" />
+              <span>Sign In</span>
             </button>
             <button
               type="button"
-              onClick={() => handleTenantTypeChange('pharmacy')}
-              className={`py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition ${tenantType === 'pharmacy' ? 'bg-white text-emerald-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-                }`}
+              onClick={() => {
+                setAuthMode('signup');
+                setSignupError('');
+              }}
+              className={`py-2 px-3 text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition ${
+                authMode === 'signup'
+                  ? 'bg-white text-teal-800 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
-              <Pill className="w-4 h-4 text-emerald-600" />
-              <span>Pharmacy Store</span>
+              <UserPlus className="w-3.5 h-3.5 text-emerald-600" />
+              <span>New Buyer Sign Up</span>
             </button>
           </div>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleAuthenticate} className="p-6 space-y-4">
-
-          {/* Step 1: Select Organization / Store */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                <Building2 className="w-3.5 h-3.5 text-teal-600" />
-                <span>Select {tenantType === 'clinic' ? 'Hospital / Clinic' : 'Pharmacy Store'}</span>
-              </label>
-              <button
-                type="button"
-                onClick={() => setIsRegisteringNew(!isRegisteringNew)}
-                className="text-[11px] text-teal-600 font-bold hover:underline flex items-center gap-1"
-              >
-                <PlusCircle className="w-3 h-3" />
-                <span>{isRegisteringNew ? 'Select Existing' : '+ Register New'}</span>
-              </button>
-            </div>
-
-            {isRegisteringNew ? (
-              <input
-                type="text"
-                required
-                placeholder={tenantType === 'clinic' ? 'e.g. LifeCare Polyclinic & Diagnostics' : 'e.g. National Chemist & Medical Store'}
-                value={customTenantName}
-                onChange={(e) => setCustomTenantName(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-teal-300 text-xs font-semibold focus:outline-none focus:border-teal-600 bg-teal-50/30"
-              />
-            ) : (
-              <select
-                value={selectedTenantId}
-                onChange={(e) => setSelectedTenantId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-bold focus:outline-none focus:border-teal-600 bg-white"
-              >
-                {(tenantType === 'clinic' ? REGISTERED_HOSPITALS : REGISTERED_PHARMACIES).map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.city})
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          {/* Step 2: Role Selector */}
-          <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1.5">Select Role</label>
-            <div className={`grid gap-2 text-xs ${tenantType === 'clinic' ? 'grid-cols-3' : 'grid-cols-2'}`}>
-              {tenantType === 'clinic' ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => { setRole('doctor'); setFullName('Dr. Rajesh Sharma'); }}
-                    className={`py-2 px-2.5 rounded-xl border font-bold text-left transition ${role === 'doctor' ? 'bg-teal-50 border-teal-500 text-teal-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
-                  >
-                    👨‍⚕️ Doctor
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setRole('receptionist'); setFullName('Priya (Reception Desk)'); }}
-                    className={`py-2 px-2.5 rounded-xl border font-bold text-left transition ${role === 'receptionist' ? 'bg-teal-50 border-teal-500 text-teal-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
-                  >
-                    📋 Receptionist
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setRole('clinic_admin'); setFullName('Vikram Mehta (Admin)'); }}
-                    className={`py-2 px-2.5 rounded-xl border font-bold text-left transition ${role === 'clinic_admin' ? 'bg-teal-50 border-teal-500 text-teal-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
-                  >
-                    ⚙️ Clinic Admin
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => { setRole('pharmacist'); setFullName('Alex Chemist'); }}
-                    className={`py-2 px-3 rounded-xl border font-bold text-left transition ${role === 'pharmacist' ? 'bg-emerald-50 border-emerald-500 text-emerald-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
-                  >
-                    💊 Pharmacist / Cashier
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setRole('pharmacy_owner'); setFullName('Ramesh (Store Owner)'); }}
-                    className={`py-2 px-3 rounded-xl border font-bold text-left transition ${role === 'pharmacy_owner' ? 'bg-emerald-50 border-emerald-500 text-emerald-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                      }`}
-                  >
-                    🏪 Pharmacy Store Owner
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Step 3: User Details */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
-              <div className="relative">
-                <User className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-teal-600 font-medium"
-                />
-              </div>
+        {authMode === 'login' ? (
+          <form onSubmit={handleSignIn} autoComplete="off" className="p-6 space-y-4">
+            <div className="p-3 rounded-2xl bg-teal-50/70 border border-teal-200/80 text-[11px] text-teal-900 flex items-start gap-2">
+              <Sparkles className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
+              <span>
+                <strong>No organization dropdown needed:</strong> enter the Gmail / Email ID &amp; Password created during Sign Up or added by your Doctor / Store Admin.
+              </span>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Email ID</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Gmail / Email ID</label>
               <div className="relative">
                 <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
                 <input
                   type="email"
                   required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="off"
+                  placeholder="Enter your Gmail / Email address"
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-teal-600 font-medium"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+              <div className="relative">
+                <Lock className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
+                <input
+                  type="password"
+                  required
+                  autoComplete="new-password"
+                  placeholder="Enter your password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-teal-600 font-medium"
+                />
+              </div>
+            </div>
+
+            {loginError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2 font-medium">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{loginError}</span>
+              </div>
+            )}
+
+            {detectedBanner && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2 font-bold">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{detectedBanner}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-extrabold text-xs transition shadow-lg flex items-center justify-center gap-2"
+            >
+              <span>{loading ? 'Detecting Role & Entering Workspace...' : 'Sign In with Gmail & Auto-Detect Role'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-400">
+              <span className="flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3 text-emerald-500" />
+                <span>Row-Level Tenant Isolation Enabled</span>
+              </span>
+              {onSwitchToTrial && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onSwitchToTrial();
+                  }}
+                  className="text-teal-700 font-bold hover:underline"
+                >
+                  Start 30-Day Free Trial →
+                </button>
+              )}
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={handleSignup} autoComplete="off" className="p-6 space-y-4">
+            {/* Business Type Selector */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSignupType('clinic');
+                  setSignupRole('doctor');
+                }}
+                className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition ${
+                  signupType === 'clinic'
+                    ? 'bg-teal-50 border-teal-500 text-teal-800'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <Stethoscope className="w-4 h-4 text-teal-600" />
+                <span>Hospital / Clinic</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSignupType('pharmacy');
+                  setSignupRole('pharmacy_owner');
+                }}
+                className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition ${
+                  signupType === 'pharmacy'
+                    ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <Pill className="w-4 h-4 text-emerald-600" />
+                <span>Pharmacy Store</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {signupType === 'clinic' ? 'Hospital / Clinic Name' : 'Pharmacy Store Name'}
+                </label>
+                <div className="relative">
+                  <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type="text"
+                    required
+                    autoComplete="off"
+                    placeholder={signupType === 'clinic' ? 'Enter clinic/hospital name' : 'Enter pharmacy store name'}
+                    value={orgName}
+                    onChange={(e) => setOrgName(e.target.value)}
+                    className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-teal-600 font-medium"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Your Primary Role</label>
+                <select
+                  value={signupRole}
+                  onChange={(e) => setSignupRole(e.target.value as UserRole)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold focus:outline-none focus:border-teal-600 bg-white"
+                >
+                  {signupType === 'clinic' ? (
+                    <>
+                      <option value="doctor">Doctor / Clinic Owner</option>
+                      <option value="clinic_admin">Clinic Admin (Buyer)</option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="pharmacy_owner">Pharmacy Store Owner</option>
+                      <option value="pharmacist">Pharmacist / Cashier</option>
+                    </>
+                  )}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+                <div className="relative">
+                  <User className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type="text"
+                    required
+                    autoComplete="off"
+                    placeholder="Enter your full name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-teal-600 font-medium"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Gmail / Email ID</label>
+                <div className="relative">
+                  <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
+                  <input
+                    type="email"
+                    required
+                    autoComplete="off"
+                    placeholder="you@gmail.com"
+                    value={signupEmail}
+                    onChange={(e) => setSignupEmail(e.target.value)}
+                    className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-teal-600 font-medium"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Create Password</label>
+              <div className="relative">
+                <Lock className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  placeholder="Min. 6 characters"
+                  value={signupPassword}
+                  onChange={(e) => setSignupPassword(e.target.value)}
                   className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-teal-600 font-medium"
                 />
               </div>
             </div>
-          </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
-            <div className="relative">
-              <Lock className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-teal-600 font-medium"
-              />
-            </div>
-          </div>
-
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs transition shadow-lg flex items-center justify-center gap-2"
-          >
-            <span>{loading ? 'Entering Organization Workspace...' : 'Sign In to Workspace'}</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-400">
-            <span className="flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-              <span>Row-Level Tenant Isolation Enabled</span>
-            </span>
-            {onSwitchToTrial && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onSwitchToTrial();
-                }}
-                className="text-teal-700 font-bold hover:underline"
-              >
-                New here? Try 30 Days Free →
-              </button>
+            {signupError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2 font-medium">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{signupError}</span>
+              </div>
             )}
-          </div>
-        </form>
 
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white font-extrabold text-xs transition shadow-lg flex items-center justify-center gap-2"
+            >
+              <span>{loading ? 'Creating Workspace...' : 'Create Account & Open Workspace'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </form>
+        )}
       </div>
     </div>
   );

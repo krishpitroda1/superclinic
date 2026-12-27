@@ -19,10 +19,12 @@ import {
   Printer, 
   ShoppingBag,
   Building2,
-  Clock
+  Clock,
+  UserPlus
 } from 'lucide-react';
 import { formatDayDateTime, formatLiveClock } from '@/lib/dateTime';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
+import StaffAccessPanel from '@/components/StaffAccessPanel';
 
 interface MedicineStockItem {
   id: string;
@@ -98,7 +100,7 @@ const TOP_30_INDIAN_MEDICINES = [
 
 export default function PharmacyDashboard() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'pos' | 'inventory' | 'expiry' | 'analytics' | 'bridge'>('pos');
+  const [activeTab, setActiveTab] = useState<'pos' | 'inventory' | 'expiry' | 'analytics' | 'bridge' | 'staff'>('pos');
   const [liveNow, setLiveNow] = useState<Date>(new Date());
 
   // Live 1-second clock tick
@@ -427,7 +429,9 @@ export default function PharmacyDashboard() {
                   PHARMACY STORE POS (₹ INR)
                 </span>
               </div>
-              <p className="text-xs text-slate-400 break-words">Cashier: {tenantInfo.staffName} • Retail Billing Terminal</p>
+              <p className="text-xs text-slate-400 break-words">
+                {tenantInfo.role === 'pharmacy_owner' ? 'Store Owner' : 'Pharmacist / Cashier'}: {tenantInfo.staffName} • Retail Billing Terminal
+              </p>
             </div>
           </div>
         </div>
@@ -521,6 +525,18 @@ export default function PharmacyDashboard() {
             <QrCode className="w-4 h-4 text-teal-400" />
             <span>Fulfill Hospital Rx Token</span>
           </button>
+
+          {tenantInfo.role === 'pharmacy_owner' && (
+            <button
+              onClick={() => setActiveTab('staff')}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
+                activeTab === 'staff' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <UserPlus className="w-4 h-4 text-emerald-600" />
+              <span>Staff &amp; Logins (Gmail)</span>
+            </button>
+          )}
         </aside>
 
         {/* Center Content Viewport */}
@@ -1067,6 +1083,15 @@ export default function PharmacyDashboard() {
                 </div>
               )}
             </div>
+          )}
+
+          {/* TAB 6: PHARMACY STORE OWNER STAFF LOGIN MANAGEMENT */}
+          {activeTab === 'staff' && tenantInfo.role === 'pharmacy_owner' && (
+            <StaffAccessPanel
+              tenantId={tenantInfo.tenantId}
+              tenantName={tenantInfo.name}
+              tenantType="pharmacy"
+            />
           )}
 
         </main>

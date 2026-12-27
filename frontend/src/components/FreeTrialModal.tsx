@@ -16,6 +16,7 @@ import {
   ArrowRight,
   Calendar
 } from 'lucide-react';
+import { saveLocalAccount, UserRole } from '@/lib/authDirectory';
 
 interface FreeTrialModalProps {
   isOpen: boolean;
@@ -81,6 +82,11 @@ export default function FreeTrialModal({
     if (isOpen) {
       setSelectedPlan(defaultPlan);
       setRole(TRIAL_PLANS[defaultPlan].defaultRole);
+      setOrgName('');
+      setFullName('');
+      setPhone('');
+      setEmail('');
+      setPassword('');
       setTrialActivated(false);
     }
   }, [isOpen, defaultPlan]);
@@ -110,6 +116,7 @@ export default function FreeTrialModal({
     const finalName = fullName.trim() || (planDetails.tenantType === 'clinic' ? 'Dr. Rajesh Sharma' : 'Ramesh Store Owner');
 
     let persistedTenantId = `trial-${Date.now()}`;
+    let persistedUserId = `user-${Date.now()}`;
     try {
       const res = await fetch('/api/trial-signup', {
         method: 'POST',
@@ -119,6 +126,7 @@ export default function FreeTrialModal({
           fullName: finalName,
           email: email.trim(),
           phone: phone.trim(),
+          password,
           role,
           selectedPlan,
           billingCycle,
@@ -128,6 +136,7 @@ export default function FreeTrialModal({
       if (res.ok) {
         const data = await res.json();
         if (data?.tenant?.id) persistedTenantId = data.tenant.id;
+        if (data?.user?.user_id) persistedUserId = data.user.user_id;
       }
     } catch (apiErr) {
       console.warn('Trial signup API fallback:', apiErr);
@@ -141,9 +150,10 @@ export default function FreeTrialModal({
       plan: selectedPlan,
       billing_cycle: billingCycle,
       role,
-      user_id: `user-${Date.now()}`,
+      account_role: role,
+      user_id: persistedUserId,
       full_name: finalName,
-      email: email.trim(),
+      email: email.trim().toLowerCase(),
       phone: phone.trim(),
       currency: 'INR',
       trial_active: true,
@@ -151,7 +161,30 @@ export default function FreeTrialModal({
       trial_ends_at: trialEndDate
     };
 
+    saveLocalAccount({
+      user_id: persistedUserId,
+      email: sessionData.email,
+      password,
+      full_name: finalName,
+      role: role as UserRole,
+      phone: phone.trim(),
+      tenant_id: persistedTenantId,
+      tenant_name: finalOrgName,
+      tenant_type: planDetails.tenantType,
+      is_new_signup: true
+    });
     localStorage.setItem('superclinic_session', JSON.stringify(sessionData));
+    try {
+      const rawTenants = localStorage.getItem('superclinic_registered_tenants');
+      const list = rawTenants ? JSON.parse(rawTenants) : [];
+      const nextList = [
+        { id: persistedTenantId, name: finalOrgName, type: planDetails.tenantType },
+        ...(Array.isArray(list) ? list.filter((t: { id: string }) => t.id !== persistedTenantId) : []),
+      ];
+      localStorage.setItem('superclinic_registered_tenants', JSON.stringify(nextList));
+    } catch {
+      // Ignore storage write error
+    }
     setIsSubmitting(false);
     setTrialActivated(true);
   };
@@ -371,7 +404,7 @@ export default function FreeTrialModal({
                     {planDetails.tenantType === 'clinic' ? (
                       <>
                         <option value="doctor">Doctor / Clinic Owner</option>
-                        <option value="receptionist">Receptionist / Hospital Admin</option>
+                        <option value="clinic_admin">Clinic Admin (Buyer)</option>
                       </>
                     ) : (
                       <>

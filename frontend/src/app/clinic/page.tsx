@@ -26,7 +26,8 @@ import {
   Calendar,
   Activity,
   Share2,
-  Timer
+  Timer,
+  UserPlus
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { formatDayDateTime, formatLiveClock } from '@/lib/dateTime';
@@ -57,10 +58,12 @@ import {
   WhatsAppBroadcastPanel,
   FinancialReportsTallyPanel
 } from '@/components/ClinicAdminPanels';
+import StaffAccessPanel from '@/components/StaffAccessPanel';
 
 export default function ClinicDashboard() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'queue' | 'emr' | 'prescribe' | 'history' | 'billing' | 'lab' | 'referrals' | 'hr' | 'broadcast' | 'reports'>('queue');
+  const [activeTab, setActiveTab] = useState<'queue' | 'emr' | 'prescribe' | 'history' | 'billing' | 'lab' | 'referrals' | 'hr' | 'broadcast' | 'reports' | 'staff'>('queue');
+  const [accountRole, setAccountRole] = useState<string>('doctor');
   
   // Organization Context from Session
   const [tenantInfo, setTenantInfo] = useState({
@@ -211,16 +214,12 @@ export default function ClinicDashboard() {
   const handleSwitchRole = (newRole: 'doctor' | 'receptionist' | 'clinic_admin') => {
     const updatedTenant = {
       ...tenantInfo,
-      role: newRole,
-      doctorName:
-        newRole === 'doctor'
-          ? 'Dr. Rajesh Sharma, MD'
-          : newRole === 'clinic_admin'
-          ? 'Vikram Mehta (Clinic Admin)'
-          : 'Priya (Reception Desk)'
+      role: newRole
     };
     setTenantInfo(updatedTenant);
-    if (newRole !== 'doctor' && activeTab === 'prescribe') {
+    if (newRole === 'receptionist' && ['prescribe', 'lab', 'referrals', 'hr', 'broadcast', 'reports', 'staff'].includes(activeTab)) {
+      setActiveTab('queue');
+    } else if (newRole !== 'doctor' && activeTab === 'prescribe') {
       setActiveTab('queue');
     }
     const rawSession = localStorage.getItem('superclinic_session');
@@ -267,7 +266,11 @@ export default function ClinicDashboard() {
           doctorName: currentDoctorName,
           role: currentRole
         });
+        setAccountRole(parsed.account_role || currentRole);
         if (currentRole !== 'doctor' && activeTab === 'prescribe') {
+          setActiveTab('queue');
+        }
+        if (currentRole === 'receptionist' && ['prescribe', 'lab', 'referrals', 'hr', 'broadcast', 'reports', 'staff'].includes(activeTab)) {
           setActiveTab('queue');
         }
       } catch (e) {
@@ -744,7 +747,7 @@ export default function ClinicDashboard() {
             </div>
           )}
 
-          {branches.length === 0 && !showAddBranch && (
+          {branches.length === 0 && !showAddBranch && tenantInfo.role !== 'receptionist' && (
             <button
               type="button"
               onClick={() => setShowAddBranch(true)}
@@ -797,42 +800,44 @@ export default function ClinicDashboard() {
             </form>
           )}
 
-          {/* Quick Role Switcher Toggle */}
-          <div className="flex flex-wrap items-center bg-slate-800 p-1 rounded-xl border border-slate-700 text-xs gap-1">
-            <button
-              type="button"
-              onClick={() => handleSwitchRole('doctor')}
-              className={`px-2.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1 ${
-                tenantInfo.role === 'doctor'
-                  ? 'bg-teal-500 text-slate-950 shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <span>👨‍⚕️ Doctor</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSwitchRole('receptionist')}
-              className={`px-2.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1 ${
-                tenantInfo.role === 'receptionist'
-                  ? 'bg-teal-500 text-slate-950 shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <span>📋 Reception</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSwitchRole('clinic_admin')}
-              className={`px-2.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1 ${
-                tenantInfo.role === 'clinic_admin'
-                  ? 'bg-teal-500 text-slate-950 shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <span>⚙️ Admin</span>
-            </button>
-          </div>
+          {/* Quick Role Switcher Toggle (hidden when signed in as a staff receptionist) */}
+          {accountRole !== 'receptionist' && (
+            <div className="flex flex-wrap items-center bg-slate-800 p-1 rounded-xl border border-slate-700 text-xs gap-1">
+              <button
+                type="button"
+                onClick={() => handleSwitchRole('doctor')}
+                className={`px-2.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1 ${
+                  tenantInfo.role === 'doctor'
+                    ? 'bg-teal-500 text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <span>👨‍⚕️ Doctor</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchRole('receptionist')}
+                className={`px-2.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1 ${
+                  tenantInfo.role === 'receptionist'
+                    ? 'bg-teal-500 text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <span>📋 Reception</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchRole('clinic_admin')}
+                className={`px-2.5 py-1.5 rounded-lg font-bold transition flex items-center gap-1 ${
+                  tenantInfo.role === 'clinic_admin'
+                    ? 'bg-teal-500 text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <span>⚙️ Admin</span>
+              </button>
+            </div>
+          )}
 
           <div className="hidden xl:flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -841,13 +846,15 @@ export default function ClinicDashboard() {
 
           <LanguageSwitcher variant="dark" compact menuAlign="left-on-mobile" />
 
-          <button
-            onClick={() => router.push('/')}
-            className="flex items-center gap-1.5 text-xs text-teal-300 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-xl border border-slate-700 transition"
-          >
-            <Building2 className="w-3.5 h-3.5" />
-            <span>Switch Hospital</span>
-          </button>
+          {accountRole !== 'receptionist' && (
+            <button
+              onClick={() => router.push('/')}
+              className="flex items-center gap-1.5 text-xs text-teal-300 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-xl border border-slate-700 transition"
+            >
+              <Building2 className="w-3.5 h-3.5" />
+              <span>Switch Hospital</span>
+            </button>
+          )}
 
           <button
             onClick={() => router.push('/')}
@@ -943,58 +950,73 @@ export default function ClinicDashboard() {
             <span>Patient EMR Records</span>
           </button>
 
-          <button
-            onClick={() => setActiveTab('lab')}
-            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
-              activeTab === 'lab' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            <FlaskConical className="w-4 h-4 text-blue-600" />
-            <span>Lab Catalog &amp; Reports</span>
-            <span className="ml-auto text-[10px] bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full font-mono">
-              {labOrders.length}
-            </span>
-          </button>
+          {/* DOCTOR & ADMIN ONLY MODULES (Hidden from Receptionist) */}
+          {tenantInfo.role !== 'receptionist' && (
+            <>
+              <button
+                onClick={() => setActiveTab('lab')}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
+                  activeTab === 'lab' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <FlaskConical className="w-4 h-4 text-blue-600" />
+                <span>Lab Catalog &amp; Reports</span>
+                <span className="ml-auto text-[10px] bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full font-mono">
+                  {labOrders.length}
+                </span>
+              </button>
 
-          <button
-            onClick={() => setActiveTab('referrals')}
-            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
-              activeTab === 'referrals' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            <Users className="w-4 h-4 text-purple-600" />
-            <span>Referrals &amp; Commission</span>
-          </button>
+              <button
+                onClick={() => setActiveTab('referrals')}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
+                  activeTab === 'referrals' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <Users className="w-4 h-4 text-purple-600" />
+                <span>Referrals &amp; Commission</span>
+              </button>
 
-          <button
-            onClick={() => setActiveTab('hr')}
-            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
-              activeTab === 'hr' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            <Wallet className="w-4 h-4 text-amber-600" />
-            <span>HR Attendance &amp; Cashbook</span>
-          </button>
+              <button
+                onClick={() => setActiveTab('hr')}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
+                  activeTab === 'hr' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <Wallet className="w-4 h-4 text-amber-600" />
+                <span>HR Attendance &amp; Cashbook</span>
+              </button>
 
-          <button
-            onClick={() => setActiveTab('broadcast')}
-            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
-              activeTab === 'broadcast' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            <MessageSquare className="w-4 h-4 text-emerald-600" />
-            <span>WhatsApp Broadcasts</span>
-          </button>
+              <button
+                onClick={() => setActiveTab('broadcast')}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
+                  activeTab === 'broadcast' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <MessageSquare className="w-4 h-4 text-emerald-600" />
+                <span>WhatsApp Broadcasts</span>
+              </button>
 
-          <button
-            onClick={() => setActiveTab('reports')}
-            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
-              activeTab === 'reports' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            <BarChart3 className="w-4 h-4 text-teal-600" />
-            <span>Analytics &amp; Tally Export</span>
-          </button>
+              <button
+                onClick={() => setActiveTab('reports')}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
+                  activeTab === 'reports' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <BarChart3 className="w-4 h-4 text-teal-600" />
+                <span>Analytics &amp; Tally Export</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('staff')}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
+                  activeTab === 'staff' ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <UserPlus className="w-4 h-4 text-teal-600" />
+                <span>Staff &amp; Logins (Gmail)</span>
+              </button>
+            </>
+          )}
         </aside>
 
         {/* Center Content Viewport */}
@@ -1790,7 +1812,7 @@ export default function ClinicDashboard() {
           )}
 
           {/* TAB 6: LAB CATALOG & DIAGNOSTIC REPORTS */}
-          {activeTab === 'lab' && (
+          {activeTab === 'lab' && tenantInfo.role !== 'receptionist' && (
             <LabManagementPanel
               tenantId={tenantInfo.tenantId}
               labTests={INDIAN_LAB_TESTS}
@@ -1811,7 +1833,7 @@ export default function ClinicDashboard() {
           )}
 
           {/* TAB 7: DOCTOR REFERRALS & COMMISSION LEDGER */}
-          {activeTab === 'referrals' && (
+          {activeTab === 'referrals' && tenantInfo.role !== 'receptionist' && (
             <ReferralsLedgerPanel
               tenantId={tenantInfo.tenantId}
               referrals={referrals}
@@ -1829,7 +1851,7 @@ export default function ClinicDashboard() {
           )}
 
           {/* TAB 8: HR ATTENDANCE, SHIFTS & SALARY CASHBOOK */}
-          {activeTab === 'hr' && (
+          {activeTab === 'hr' && tenantInfo.role !== 'receptionist' && (
             <HRAttendanceCashbookPanel
               tenantId={tenantInfo.tenantId}
               staffList={staffList}
@@ -1848,7 +1870,7 @@ export default function ClinicDashboard() {
           )}
 
           {/* TAB 9: WHATSAPP BROADCAST */}
-          {activeTab === 'broadcast' && (
+          {activeTab === 'broadcast' && tenantInfo.role !== 'receptionist' && (
             <WhatsAppBroadcastPanel
               tenantId={tenantInfo.tenantId}
               lobbyQueue={lobbyQueue}
@@ -1863,7 +1885,7 @@ export default function ClinicDashboard() {
           )}
 
           {/* TAB 10: REPORTS & TALLY ERP EXPORT */}
-          {activeTab === 'reports' && (
+          {activeTab === 'reports' && tenantInfo.role !== 'receptionist' && (
             <FinancialReportsTallyPanel
               tenantName={tenantInfo.name}
               activeBranch={activeBranch || tenantInfo.name}
@@ -1871,6 +1893,33 @@ export default function ClinicDashboard() {
               labOrders={labOrders}
               referrals={referrals}
               cashbook={cashbook}
+            />
+          )}
+
+          {/* TAB 11: BUYER / DOCTOR STAFF ACCESS CONTROL */}
+          {activeTab === 'staff' && (tenantInfo.role === 'doctor' || tenantInfo.role === 'clinic_admin') && (
+            <StaffAccessPanel
+              tenantId={tenantInfo.tenantId}
+              tenantName={tenantInfo.name}
+              tenantType="clinic"
+              onStaffAdded={({ name, roleTitle }) => {
+                const exists = staffList.some(
+                  (s) => s.name.toLowerCase() === name.toLowerCase()
+                );
+                if (!exists) {
+                  const newRow: StaffAttendanceRow = {
+                    id: `st-${Date.now()}`,
+                    name,
+                    roleTitle,
+                    shift: 'Full Day',
+                    status: 'present',
+                    monthlySalary: 0
+                  };
+                  const updated = [...staffList, newRow];
+                  setStaffList(updated);
+                  syncClinicState({ staffList: updated });
+                }
+              }}
             />
           )}
 
