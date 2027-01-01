@@ -28,10 +28,10 @@ export default function Hero({ onOpenAuth, onOpenTrial }: HeroProps) {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Top badge */}
-        <div className="flex justify-center mb-6">
-          <div className="inline-flex flex-wrap items-center justify-center gap-2 px-4 py-1.5 rounded-full bg-white border border-teal-200 shadow-sm text-xs font-semibold text-teal-800 text-center max-w-full">
-            <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-            <span>Next-Gen Multi-Hospital & Pharmacy Store SaaS Platform</span>
+        <div className="flex justify-center mb-5 sm:mb-6">
+          <div className="inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 rounded-full bg-white border border-teal-200 shadow-sm text-[11px] sm:text-xs font-semibold text-teal-800 max-w-full leading-snug">
+            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            <span className="min-w-0 text-left sm:text-center">Next-Gen Multi-Hospital &amp; Pharmacy Store SaaS Platform</span>
           </div>
         </div>
 
@@ -42,49 +42,49 @@ export default function Hero({ onOpenAuth, onOpenTrial }: HeroProps) {
             <br />
             Power Your Pharmacy Store with <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 to-teal-700">Speed</span>.
           </h1>
-          <p className="mt-6 text-lg sm:text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed">
+          <p className="mt-5 sm:mt-6 text-base sm:text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed">
             The unified SaaS engineered for OPD Hospitals, Polyclinics, and Independent Retail Chemist Stores. Buy individually as a standalone software or deploy together with instant digital prescription QR fulfillment.
           </p>
 
           {/* CTA Buttons */}
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
+          <div className="mt-7 sm:mt-8 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center gap-3 sm:gap-3.5">
             <button
               onClick={() => onOpenTrial('clinic')}
-              className="flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800 transition shadow-lg shadow-slate-900/20 hover:scale-[1.02] active:scale-[0.98]"
+              className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800 transition shadow-lg shadow-slate-900/20 hover:scale-[1.02] active:scale-[0.98]"
             >
               <span>Try Free for First 30 Days</span>
-              <ArrowRight className="w-4 h-4 text-emerald-400" />
+              <ArrowRight className="w-4 h-4 text-emerald-400 shrink-0" />
             </button>
 
             <button
               onClick={() => onOpenAuth('clinic')}
-              className="flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-teal-600 text-white font-semibold text-sm hover:bg-teal-700 transition shadow-lg shadow-teal-600/25 hover:scale-[1.02] active:scale-[0.98]"
+              className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-teal-600 text-white font-semibold text-sm hover:bg-teal-700 transition shadow-lg shadow-teal-600/25 hover:scale-[1.02] active:scale-[0.98]"
             >
-              <Stethoscope className="w-4 h-4" />
+              <Stethoscope className="w-4 h-4 shrink-0" />
               <span>Hospital / Clinic Portal</span>
             </button>
 
             <button
               onClick={() => onOpenAuth('pharmacy')}
-              className="flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-700 transition shadow-lg shadow-emerald-600/25 hover:scale-[1.02] active:scale-[0.98]"
+              className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-700 transition shadow-lg shadow-emerald-600/25 hover:scale-[1.02] active:scale-[0.98]"
             >
-              <Pill className="w-4 h-4" />
+              <Pill className="w-4 h-4 shrink-0" />
               <span>Pharmacy Store Portal</span>
             </button>
           </div>
 
           {/* Security & Live Platform Metrics Strip */}
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-5 text-xs font-medium text-slate-600">
-            <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-full border border-slate-200 shadow-sm">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5 sm:gap-5 text-[11px] sm:text-xs font-medium text-slate-600">
+            <div className="inline-flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-full border border-slate-200 shadow-sm">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
               <span><strong className="text-slate-900">1,420+</strong> Patients &amp; Stores Onboarded</span>
             </div>
-            <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-full border border-slate-200 shadow-sm">
-              <CheckCircle2 className="w-4 h-4 text-teal-600" />
+            <div className="inline-flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-full border border-slate-200 shadow-sm">
+              <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0" />
               <span><strong className="text-slate-900">99.4%</strong> Rx &amp; Inventory Parity</span>
             </div>
-            <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-full border border-slate-200 shadow-sm">
-              <Zap className="w-4 h-4 text-amber-500" />
+            <div className="inline-flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-full border border-slate-200 shadow-sm">
+              <Zap className="w-4 h-4 text-amber-500 shrink-0" />
               <span><strong className="text-slate-900">1-Tap</strong> WhatsApp Broadcasts &amp; Bookings</span>
             </div>
           </div>
