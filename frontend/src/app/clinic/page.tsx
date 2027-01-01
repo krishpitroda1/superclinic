@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
@@ -164,7 +164,56 @@ export default function ClinicDashboard() {
     return () => clearInterval(interval);
   }, [timerRunning]);
 
-  // Synchronize full state across tabs and local storage per tenant
+  const tenantIdRef = useRef(tenantInfo.tenantId);
+  const tenantNameRef = useRef(tenantInfo.name);
+  const doctorNameRef = useRef(tenantInfo.doctorName);
+  const lastServerUpdatedAtRef = useRef(0);
+  const mutationSeqRef = useRef(0);
+
+  const applySyncedPayload = (p: Record<string, unknown> | null | undefined) => {
+    if (!p || typeof p !== 'object') return;
+    if (Array.isArray(p.patients)) setPatients(p.patients as Patient[]);
+    if (Array.isArray(p.queue)) setLobbyQueue(p.queue as QueueItem[]);
+    if (Array.isArray(p.history)) setConsultHistory(p.history as CompletedConsultation[]);
+    if (Array.isArray(p.labOrders)) setLabOrders(p.labOrders as LabOrder[]);
+    if (Array.isArray(p.referrals)) setReferrals(p.referrals as DoctorReferral[]);
+    if (Array.isArray(p.staffList)) setStaffList(p.staffList as StaffAttendanceRow[]);
+    if (Array.isArray(p.cashbook)) setCashbook(p.cashbook as SalaryCashbookEntry[]);
+    if (Array.isArray(p.broadcastLogs)) setBroadcastLogs(p.broadcastLogs as BroadcastLogItem[]);
+    if (Array.isArray(p.branches)) setBranches(p.branches as string[]);
+    if (typeof p.activeBranch === 'string') setActiveBranch(p.activeBranch);
+  };
+
+  const pushClinicWorkspaceToServer = async (
+    tid: string,
+    payload: Record<string, unknown>,
+    seq?: number
+  ) => {
+    try {
+      const res = await fetch('/api/clinic/workspace', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({
+          action: 'sync_state',
+          tenantId: tid,
+          payload
+        })
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (typeof data?.updatedAt === 'number') {
+        lastServerUpdatedAtRef.current = Math.max(lastServerUpdatedAtRef.current, data.updatedAt);
+      }
+      if (seq !== undefined && seq !== mutationSeqRef.current) {
+        return;
+      }
+    } catch (err) {
+      console.warn('Server clinic sync skipped:', err);
+    }
+  };
+
+  // Synchronize full state across tabs, local storage, and server (cross-device) per tenant
   const syncClinicState = (overrides: Partial<{
     patients: Patient[];
     queue: QueueItem[];
@@ -179,8 +228,12 @@ export default function ClinicDashboard() {
   }>) => {
     if (typeof window === 'undefined') return;
     try {
-      const storageKey = `superclinic_clinic_v2_${tenantInfo.tenantId}`;
+      const activeTid = tenantIdRef.current || tenantInfo.tenantId;
+      const storageKey = `superclinic_clinic_v2_${activeTid}`;
+      const seq = ++mutationSeqRef.current;
       const payload = {
+        tenantName: tenantNameRef.current || tenantInfo.name,
+        doctorName: doctorNameRef.current || tenantInfo.doctorName,
         patients: overrides.patients ?? patients,
         queue: overrides.queue ?? lobbyQueue,
         history: overrides.history ?? consultHistory,
@@ -197,9 +250,11 @@ export default function ClinicDashboard() {
 
       if ('BroadcastChannel' in window) {
         const channel = new BroadcastChannel('superclinic_clinic_channel');
-        channel.postMessage({ type: 'SYNC_CLINIC', tenantKey: tenantInfo.tenantId, payload });
+        channel.postMessage({ type: 'SYNC_CLINIC', tenantKey: activeTid, payload });
         channel.close();
       }
+
+      void pushClinicWorkspaceToServer(activeTid, payload, seq);
     } catch (e) {
       console.error('Error during clinic sync broadcast:', e);
     }
@@ -279,21 +334,21 @@ export default function ClinicDashboard() {
     }
 
     const storageKey = `superclinic_clinic_v2_${currentTenantId}`;
+    tenantIdRef.current = currentTenantId;
+    tenantNameRef.current = currentTenant;
+    doctorNameRef.current = currentDoctorName;
     const saved = localStorage.getItem(storageKey);
+    let initialPayload: Record<string, unknown> | null = null;
 
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.patients)) setPatients(parsed.patients);
-        if (Array.isArray(parsed.queue)) setLobbyQueue(parsed.queue);
-        if (Array.isArray(parsed.history)) setConsultHistory(parsed.history);
-        if (Array.isArray(parsed.labOrders)) setLabOrders(parsed.labOrders);
-        if (Array.isArray(parsed.referrals)) setReferrals(parsed.referrals);
-        if (Array.isArray(parsed.staffList)) setStaffList(parsed.staffList);
-        if (Array.isArray(parsed.cashbook)) setCashbook(parsed.cashbook);
-        if (Array.isArray(parsed.broadcastLogs)) setBroadcastLogs(parsed.broadcastLogs);
-        if (Array.isArray(parsed.branches)) setBranches(parsed.branches);
-        if (typeof parsed.activeBranch === 'string') setActiveBranch(parsed.activeBranch);
+        initialPayload = {
+          tenantName: currentTenant,
+          doctorName: currentDoctorName,
+          ...parsed
+        };
+        applySyncedPayload(parsed);
       } catch (err) {
         console.error('Data load error:', err);
       }
@@ -309,45 +364,89 @@ export default function ClinicDashboard() {
           monthlySalary: 0
         }
       ];
-      setPatients([]);
-      setLobbyQueue([]);
-      setConsultHistory([]);
-      setLabOrders([]);
-      setReferrals([]);
-      setStaffList(ownerStaff);
-      setCashbook([]);
-      setBroadcastLogs([]);
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify({
-          patients: [],
-          queue: [],
-          history: [],
-          labOrders: [],
-          referrals: [],
-          staffList: ownerStaff,
-          cashbook: [],
-          broadcastLogs: [],
-          timestamp: Date.now()
-        })
-      );
+      initialPayload = {
+        tenantName: currentTenant,
+        doctorName: currentDoctorName,
+        patients: [],
+        queue: [],
+        history: [],
+        labOrders: [],
+        referrals: [],
+        staffList: ownerStaff,
+        cashbook: [],
+        broadcastLogs: [],
+        branches: [],
+        activeBranch: '',
+        timestamp: Date.now()
+      };
+      applySyncedPayload(initialPayload);
+      localStorage.setItem(storageKey, JSON.stringify(initialPayload));
     } else {
       // Default pre-seeded demo hospital
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify({
-          patients: [],
-          queue: DEFAULT_LOBBY_QUEUE,
-          history: DEFAULT_CONSULT_HISTORY,
-          labOrders: DEFAULT_LAB_ORDERS,
-          referrals: DEFAULT_REFERRALS,
-          staffList: DEFAULT_STAFF_ATTENDANCE,
-          cashbook: DEFAULT_SALARY_CASHBOOK,
-          broadcastLogs: [],
-          timestamp: Date.now()
-        })
-      );
+      initialPayload = {
+        tenantName: currentTenant,
+        doctorName: currentDoctorName,
+        patients: [],
+        queue: DEFAULT_LOBBY_QUEUE,
+        history: DEFAULT_CONSULT_HISTORY,
+        labOrders: DEFAULT_LAB_ORDERS,
+        referrals: DEFAULT_REFERRALS,
+        staffList: DEFAULT_STAFF_ATTENDANCE,
+        cashbook: DEFAULT_SALARY_CASHBOOK,
+        broadcastLogs: [],
+        branches: [],
+        activeBranch: '',
+        timestamp: Date.now()
+      };
+      localStorage.setItem(storageKey, JSON.stringify(initialPayload));
     }
+
+    let disposed = false;
+
+    const pullClinicWorkspaceFromServer = async (seedIfEmpty = false) => {
+      const pollSeq = mutationSeqRef.current;
+      try {
+        const res = await fetch(
+          `/api/clinic/workspace?tenantId=${encodeURIComponent(currentTenantId)}`,
+          { cache: 'no-store' }
+        );
+        if (!res.ok || disposed) return;
+        const data = await res.json();
+        if (disposed || pollSeq !== mutationSeqRef.current) return;
+
+        const serverWorkspace = data?.workspace;
+        if (serverWorkspace && typeof serverWorkspace.updatedAt === 'number') {
+          if (serverWorkspace.updatedAt > lastServerUpdatedAtRef.current) {
+            lastServerUpdatedAtRef.current = serverWorkspace.updatedAt;
+            applySyncedPayload(serverWorkspace);
+            localStorage.setItem(
+              storageKey,
+              JSON.stringify({ ...serverWorkspace, timestamp: serverWorkspace.updatedAt })
+            );
+          }
+        } else if (seedIfEmpty && initialPayload) {
+          await pushClinicWorkspaceToServer(currentTenantId, initialPayload);
+        }
+      } catch (err) {
+        console.warn('Cross-device clinic poll error:', err);
+      }
+    };
+
+    void pullClinicWorkspaceFromServer(true);
+
+    const pollInterval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void pullClinicWorkspaceFromServer(false);
+      }
+    }, 2500);
+
+    const handleVisibilityOrFocus = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void pullClinicWorkspaceFromServer(false);
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
     // BroadcastChannel listener for real-time same-browser cross-tab sync
     let channel: BroadcastChannel | null = null;
@@ -355,17 +454,7 @@ export default function ClinicDashboard() {
       channel = new BroadcastChannel('superclinic_clinic_channel');
       channel.onmessage = (event) => {
         if (event.data?.type === 'SYNC_CLINIC' && event.data?.tenantKey === currentTenantId && event.data?.payload) {
-          const p = event.data.payload;
-          if (Array.isArray(p.patients)) setPatients(p.patients);
-          if (Array.isArray(p.queue)) setLobbyQueue(p.queue);
-          if (Array.isArray(p.history)) setConsultHistory(p.history);
-          if (Array.isArray(p.labOrders)) setLabOrders(p.labOrders);
-          if (Array.isArray(p.referrals)) setReferrals(p.referrals);
-          if (Array.isArray(p.staffList)) setStaffList(p.staffList);
-          if (Array.isArray(p.cashbook)) setCashbook(p.cashbook);
-          if (Array.isArray(p.broadcastLogs)) setBroadcastLogs(p.broadcastLogs);
-          if (Array.isArray(p.branches)) setBranches(p.branches);
-          if (typeof p.activeBranch === 'string') setActiveBranch(p.activeBranch);
+          applySyncedPayload(event.data.payload);
         }
       };
     }
@@ -374,17 +463,7 @@ export default function ClinicDashboard() {
     const handleStorage = (e: StorageEvent) => {
       if (e.key === storageKey && e.newValue) {
         try {
-          const p = JSON.parse(e.newValue);
-          if (Array.isArray(p.patients)) setPatients(p.patients);
-          if (Array.isArray(p.queue)) setLobbyQueue(p.queue);
-          if (Array.isArray(p.history)) setConsultHistory(p.history);
-          if (Array.isArray(p.labOrders)) setLabOrders(p.labOrders);
-          if (Array.isArray(p.referrals)) setReferrals(p.referrals);
-          if (Array.isArray(p.staffList)) setStaffList(p.staffList);
-          if (Array.isArray(p.cashbook)) setCashbook(p.cashbook);
-          if (Array.isArray(p.broadcastLogs)) setBroadcastLogs(p.broadcastLogs);
-          if (Array.isArray(p.branches)) setBranches(p.branches);
-          if (typeof p.activeBranch === 'string') setActiveBranch(p.activeBranch);
+          applySyncedPayload(JSON.parse(e.newValue));
         } catch (err) {
           console.error(err);
         }
@@ -412,6 +491,10 @@ export default function ClinicDashboard() {
     loadPatients();
 
     return () => {
+      disposed = true;
+      clearInterval(pollInterval);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       if (channel) channel.close();
       window.removeEventListener('storage', handleStorage);
     };

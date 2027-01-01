@@ -1,8 +1,35 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSupabase } from '@/lib/supabase';
 import { callBackendService } from '@/lib/backendClient';
+import {
+  deleteClinicWorkspaceForTest,
+  getClinicWorkspace,
+  saveClinicWorkspace
+} from '@/lib/serverWorkspaceStore';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function GET(req: NextRequest) {
+  try {
+    const tenantId = req.nextUrl.searchParams.get('tenantId')?.trim() || '';
+    if (!tenantId) {
+      return NextResponse.json({ error: 'Missing tenantId parameter' }, { status: 400 });
+    }
+
+    const workspace = getClinicWorkspace(tenantId);
+    return NextResponse.json(
+      {
+        success: true,
+        workspace,
+        updatedAt: workspace?.updatedAt ?? 0
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  } catch (err) {
+    console.error('Clinic workspace GET error:', err);
+    return NextResponse.json({ error: 'Failed to load workspace state' }, { status: 500 });
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -11,6 +38,31 @@ export async function POST(req: NextRequest) {
 
     if (!action) {
       return NextResponse.json({ error: 'Missing action parameter' }, { status: 400 });
+    }
+
+    if (action === 'clear_test_workspace') {
+      if (typeof tenantId !== 'string' || !tenantId.startsWith('sync-test-')) {
+        return NextResponse.json({ error: 'Allowed only for sync-test-* tenants' }, { status: 403 });
+      }
+      deleteClinicWorkspaceForTest(tenantId);
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === 'sync_state') {
+      if (typeof tenantId !== 'string' || !tenantId.trim() || !payload) {
+        return NextResponse.json({ error: 'Missing tenantId or payload' }, { status: 400 });
+      }
+      const saved = saveClinicWorkspace(tenantId, payload);
+      return NextResponse.json(
+        {
+          success: true,
+          action,
+          workspace: saved,
+          updatedAt: saved.updatedAt,
+          timestamp: new Date().toISOString()
+        },
+        { headers: { 'Cache-Control': 'no-store' } }
+      );
     }
 
     const canWriteSupabase =

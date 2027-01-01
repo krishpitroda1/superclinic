@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
@@ -167,6 +167,50 @@ export default function PharmacyDashboard() {
     expiry_date: '2028-12-31'
   });
 
+  const tenantIdRef = useRef(tenantInfo.tenantId);
+  const storeNameRef = useRef(tenantInfo.name);
+  const lastServerUpdatedAtRef = useRef(0);
+  const mutationSeqRef = useRef(0);
+
+  const applySyncedPharmacyPayload = (p: Record<string, unknown> | null | undefined) => {
+    if (!p || typeof p !== 'object') return;
+    if (Array.isArray(p.inventory)) setInventory(p.inventory as MedicineStockItem[]);
+    if (typeof p.totalSalesRevenue === 'number') setTotalSalesRevenue(p.totalSalesRevenue);
+    if (typeof p.todaySalesRevenue === 'number') setTodaySalesRevenue(p.todaySalesRevenue);
+    if (typeof p.totalBillsIssued === 'number') setTotalBillsIssued(p.totalBillsIssued);
+    if (typeof p.totalCOGS === 'number') setTotalCOGS(p.totalCOGS);
+    if (Array.isArray(p.salesHistory)) setSalesHistory(p.salesHistory as SaleRecord[]);
+  };
+
+  const pushPharmacyWorkspaceToServer = async (
+    tid: string,
+    payload: Record<string, unknown>,
+    seq?: number
+  ) => {
+    try {
+      const res = await fetch('/api/pharmacy/workspace', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({
+          action: 'sync_state',
+          tenantId: tid,
+          payload
+        })
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (typeof data?.updatedAt === 'number') {
+        lastServerUpdatedAtRef.current = Math.max(lastServerUpdatedAtRef.current, data.updatedAt);
+      }
+      if (seq !== undefined && seq !== mutationSeqRef.current) {
+        return;
+      }
+    } catch (err) {
+      console.warn('Server pharmacy sync skipped:', err);
+    }
+  };
+
   const persistPharmacy = (overrides: Partial<{
     inventory: MedicineStockItem[];
     cart: CartItem[];
@@ -177,24 +221,41 @@ export default function PharmacyDashboard() {
     salesHistory: SaleRecord[];
   }>, overrideTenantId?: string) => {
     if (typeof window === 'undefined') return;
-    const tid = overrideTenantId || tenantInfo.tenantId;
+    const tid = overrideTenantId || tenantIdRef.current || tenantInfo.tenantId;
+    const storageKey = `superclinic_pharmacy_v2_${tid}`;
+    const seq = ++mutationSeqRef.current;
+
+    const serverPayload = {
+      storeName: storeNameRef.current || tenantInfo.name,
+      inventory: overrides.inventory ?? inventory,
+      totalSalesRevenue: overrides.totalSalesRevenue ?? totalSalesRevenue,
+      todaySalesRevenue: overrides.todaySalesRevenue ?? todaySalesRevenue,
+      totalBillsIssued: overrides.totalBillsIssued ?? totalBillsIssued,
+      totalCOGS: overrides.totalCOGS ?? totalCOGS,
+      salesHistory: overrides.salesHistory ?? salesHistory
+    };
+
     localStorage.setItem(
-      `superclinic_pharmacy_v2_${tid}`,
+      storageKey,
       JSON.stringify({
-        inventory: overrides.inventory ?? inventory,
-        cart: overrides.cart ?? cart,
-        totalSalesRevenue: overrides.totalSalesRevenue ?? totalSalesRevenue,
-        todaySalesRevenue: overrides.todaySalesRevenue ?? todaySalesRevenue,
-        totalBillsIssued: overrides.totalBillsIssued ?? totalBillsIssued,
-        totalCOGS: overrides.totalCOGS ?? totalCOGS,
-        salesHistory: overrides.salesHistory ?? salesHistory
+        ...serverPayload,
+        cart: overrides.cart ?? cart
       })
     );
+
+    if ('BroadcastChannel' in window) {
+      const channel = new BroadcastChannel('superclinic_pharmacy_channel');
+      channel.postMessage({ type: 'SYNC_PHARMACY', tenantKey: tid, payload: serverPayload });
+      channel.close();
+    }
+
+    void pushPharmacyWorkspaceToServer(tid, serverPayload, seq);
   };
 
-  // Load session & per-tenant storage (new signups start completely clean!)
+  // Load session, per-tenant storage, and cross-device server sync
   useEffect(() => {
     let tid = '22222222-2222-2222-2222-222222222222';
+    let storeName = 'Apex Care Pharmacy Store';
     let isNewSignupTenant = false;
 
     const rawSession = localStorage.getItem('superclinic_session');
@@ -202,13 +263,14 @@ export default function PharmacyDashboard() {
       try {
         const parsed = JSON.parse(rawSession);
         tid = parsed.tenant_id || tid;
+        storeName = parsed.tenant_name || storeName;
         isNewSignupTenant =
           Boolean(parsed.is_new_signup) ||
           tid.startsWith('trial-') ||
           tid.startsWith('tenant-');
         setTenantInfo({
           tenantId: tid,
-          name: parsed.tenant_name || 'Apex Care Pharmacy Store',
+          name: storeName,
           staffName: parsed.full_name || 'Alex Chemist',
           role: parsed.role || 'pharmacist'
         });
@@ -217,42 +279,148 @@ export default function PharmacyDashboard() {
       }
     }
 
-    const saved = localStorage.getItem(`superclinic_pharmacy_v2_${tid}`);
+    tenantIdRef.current = tid;
+    storeNameRef.current = storeName;
+    const storageKey = `superclinic_pharmacy_v2_${tid}`;
+    const saved = localStorage.getItem(storageKey);
+    let initialServerPayload: Record<string, unknown> | null = null;
+
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.inventory)) setInventory(parsed.inventory);
+        applySyncedPharmacyPayload(parsed);
         if (Array.isArray(parsed.cart)) setCart(parsed.cart);
-        if (typeof parsed.totalSalesRevenue === 'number') setTotalSalesRevenue(parsed.totalSalesRevenue);
-        if (typeof parsed.todaySalesRevenue === 'number') setTodaySalesRevenue(parsed.todaySalesRevenue);
-        if (typeof parsed.totalBillsIssued === 'number') setTotalBillsIssued(parsed.totalBillsIssued);
-        if (typeof parsed.totalCOGS === 'number') setTotalCOGS(parsed.totalCOGS);
-        if (Array.isArray(parsed.salesHistory)) setSalesHistory(parsed.salesHistory);
+        initialServerPayload = {
+          storeName,
+          inventory: parsed.inventory ?? [],
+          totalSalesRevenue: parsed.totalSalesRevenue ?? 0,
+          todaySalesRevenue: parsed.todaySalesRevenue ?? 0,
+          totalBillsIssued: parsed.totalBillsIssued ?? 0,
+          totalCOGS: parsed.totalCOGS ?? 0,
+          salesHistory: parsed.salesHistory ?? []
+        };
       } catch (err) {
         console.error('Pharmacy load error:', err);
       }
     } else if (isNewSignupTenant) {
       // Zero preloaded data on new signup!
-      setInventory([]);
+      initialServerPayload = {
+        storeName,
+        inventory: [],
+        totalSalesRevenue: 0,
+        todaySalesRevenue: 0,
+        totalBillsIssued: 0,
+        totalCOGS: 0,
+        salesHistory: []
+      };
+      applySyncedPharmacyPayload(initialServerPayload);
       setCart([]);
-      setTotalSalesRevenue(0);
-      setTodaySalesRevenue(0);
-      setTotalBillsIssued(0);
-      setTotalCOGS(0);
-      setSalesHistory([]);
       localStorage.setItem(
-        `superclinic_pharmacy_v2_${tid}`,
+        storageKey,
         JSON.stringify({
-          inventory: [],
-          cart: [],
-          totalSalesRevenue: 0,
-          todaySalesRevenue: 0,
-          totalBillsIssued: 0,
-          totalCOGS: 0,
-          salesHistory: []
+          ...initialServerPayload,
+          cart: []
         })
       );
+    } else {
+      initialServerPayload = {
+        storeName,
+        inventory: TOP_30_INDIAN_MEDICINES,
+        totalSalesRevenue: 38450,
+        todaySalesRevenue: 4820,
+        totalBillsIssued: 38,
+        totalCOGS: 2450,
+        salesHistory: []
+      };
     }
+
+    let disposed = false;
+
+    const pullPharmacyWorkspaceFromServer = async (seedIfEmpty = false) => {
+      const pollSeq = mutationSeqRef.current;
+      try {
+        const res = await fetch(
+          `/api/pharmacy/workspace?tenantId=${encodeURIComponent(tid)}`,
+          { cache: 'no-store' }
+        );
+        if (!res.ok || disposed) return;
+        const data = await res.json();
+        if (disposed || pollSeq !== mutationSeqRef.current) return;
+
+        const serverWorkspace = data?.workspace;
+        if (serverWorkspace && typeof serverWorkspace.updatedAt === 'number') {
+          if (serverWorkspace.updatedAt > lastServerUpdatedAtRef.current) {
+            lastServerUpdatedAtRef.current = serverWorkspace.updatedAt;
+            applySyncedPharmacyPayload(serverWorkspace);
+            const currentLocal = localStorage.getItem(storageKey);
+            let existingCart: CartItem[] = [];
+            try {
+              if (currentLocal) {
+                const parsedLocal = JSON.parse(currentLocal);
+                if (Array.isArray(parsedLocal.cart)) existingCart = parsedLocal.cart;
+              }
+            } catch {
+              existingCart = [];
+            }
+            localStorage.setItem(
+              storageKey,
+              JSON.stringify({ ...serverWorkspace, cart: existingCart })
+            );
+          }
+        } else if (seedIfEmpty && initialServerPayload) {
+          await pushPharmacyWorkspaceToServer(tid, initialServerPayload);
+        }
+      } catch (err) {
+        console.warn('Cross-device pharmacy poll error:', err);
+      }
+    };
+
+    void pullPharmacyWorkspaceFromServer(true);
+
+    const pollInterval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void pullPharmacyWorkspaceFromServer(false);
+      }
+    }, 2500);
+
+    const handleVisibilityOrFocus = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void pullPharmacyWorkspaceFromServer(false);
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    let channel: BroadcastChannel | null = null;
+    if ('BroadcastChannel' in window) {
+      channel = new BroadcastChannel('superclinic_pharmacy_channel');
+      channel.onmessage = (event) => {
+        if (event.data?.type === 'SYNC_PHARMACY' && event.data?.tenantKey === tid && event.data?.payload) {
+          applySyncedPharmacyPayload(event.data.payload);
+        }
+      };
+    }
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === storageKey && e.newValue) {
+        try {
+          applySyncedPharmacyPayload(JSON.parse(e.newValue));
+        } catch (err) {
+          console.error(err);
+        }
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+
+    return () => {
+      disposed = true;
+      clearInterval(pollInterval);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      if (channel) channel.close();
+      window.removeEventListener('storage', handleStorage);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Cart Calculations in ₹ INR
@@ -370,38 +538,85 @@ export default function PharmacyDashboard() {
     });
   };
 
-  // Lookup Token Bridge
-  const handleLookupToken = () => {
+  // Lookup Token Bridge (searches live server prescriptions across clinic devices!)
+  const handleLookupToken = async () => {
     setTokenError('');
-    if (!inputTokenId) {
+    const trimmed = inputTokenId.trim();
+    if (!trimmed) {
       setTokenError('Please enter or scan a valid prescription QR code.');
       return;
     }
 
-    setTokenResult({
-      id: inputTokenId,
-      clinic_name: 'Apollo Multi-Speciality Hospital',
-      doctor_name: 'Dr. Rajesh Sharma, MD',
-      patient_masked_name: 'P*** S***',
-      patient_phone: '+91-7016120398',
-      medications: [
-        { name: 'Dolo 650 (Paracetamol 650mg)', dosage: '650mg', frequency: '1-1-1', duration: '3 days' },
-        { name: 'Augmentin 625 Duo', dosage: '625mg', frequency: '1-0-1', duration: '5 days' },
-        { name: 'Pan 40 (Pantoprazole 40mg)', dosage: '40mg', frequency: '1-0-0', duration: '5 days' }
-      ],
-      status: 'active',
-      expires_at: 'Valid for 30 Days'
-    });
+    try {
+      const res = await fetch(
+        `/api/pharmacy/workspace?lookupToken=${encodeURIComponent(trimmed)}`,
+        { cache: 'no-store' }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.found && data?.prescription) {
+          setTokenResult(data.prescription);
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn('Live Rx token lookup error:', err);
+    }
+
+    if (trimmed.toUpperCase() === 'IND-RX-8912401') {
+      setTokenResult({
+        id: trimmed,
+        clinic_name: 'Apollo Multi-Speciality Hospital',
+        doctor_name: 'Dr. Rajesh Sharma, MD',
+        patient_masked_name: 'P*** S***',
+        patient_phone: '+91-7016120398',
+        medications: [
+          { name: 'Dolo 650 (Paracetamol 650mg)', dosage: '650mg', frequency: '1-1-1', duration: '3 days' },
+          { name: 'Augmentin 625 Duo', dosage: '625mg', frequency: '1-0-1', duration: '5 days' },
+          { name: 'Pan 40 (Pantoprazole 40mg)', dosage: '40mg', frequency: '1-0-0', duration: '5 days' }
+        ],
+        status: 'active',
+        expires_at: 'Valid for 30 Days'
+      });
+      return;
+    }
+
+    setTokenResult(null);
+    setTokenError('Prescription token not found. Ensure the doctor has completed the consultation.');
   };
 
-  // Fulfill Token into Cart
+  // Fulfill Token into Cart (maps prescribed medications to live store inventory)
   const handleFulfillToken = () => {
     if (!tokenResult) return;
-    setCart([
-      { id: 'ind-01', medicine_name: 'Dolo 650 (Paracetamol 650mg)', batch: 'BAT-IND-01', qty: 2, unit_price: 30, cost_price: 18, mrp: 35 },
-      { id: 'ind-02', medicine_name: 'Augmentin 625 Duo', batch: 'BAT-IND-02', qty: 1, unit_price: 195, cost_price: 140, mrp: 220 },
-      { id: 'ind-04', medicine_name: 'Pan 40 (Pantoprazole 40mg)', batch: 'BAT-IND-04', qty: 1, unit_price: 145, cost_price: 95, mrp: 160 }
-    ]);
+    const mappedItems: CartItem[] = tokenResult.medications.map((med, idx) => {
+      const needle = med.name.toLowerCase();
+      const stockMatch = inventory.find(
+        (inv) =>
+          inv.medicine_name.toLowerCase().includes(needle) ||
+          needle.includes(inv.medicine_name.toLowerCase().split('(')[0].trim())
+      );
+      if (stockMatch) {
+        return {
+          id: stockMatch.id,
+          medicine_name: stockMatch.medicine_name,
+          batch: stockMatch.batch_number,
+          qty: 1,
+          unit_price: stockMatch.unit_selling_price,
+          cost_price: stockMatch.unit_cost_price,
+          mrp: stockMatch.unit_mrp
+        };
+      }
+      return {
+        id: `rx-${Date.now()}-${idx}`,
+        medicine_name: med.name,
+        batch: 'RX-EXT',
+        qty: 1,
+        unit_price: 50,
+        cost_price: 30,
+        mrp: 60
+      };
+    });
+    setCart(mappedItems);
     setCustomerName('Clinic Patient: ' + tokenResult.patient_masked_name);
     setTokenResult({ ...tokenResult, status: 'dispensed' });
     setActiveTab('pos');
