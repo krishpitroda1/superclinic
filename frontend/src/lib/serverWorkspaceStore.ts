@@ -1,6 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 export interface ClinicWorkspaceSnapshot {
   tenantId: string;
@@ -36,11 +37,25 @@ interface WorkspaceStoreData {
   pharmacies: Record<string, PharmacyWorkspaceSnapshot>;
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STORE_FILE = path.join(os.tmpdir(), 'superclinic-workspace-store.json');
 
 const globalForWorkspace = globalThis as unknown as {
   __superclinicWorkspaceStore?: WorkspaceStoreData;
 };
+
+function getNoStoreAdminSupabase(): SupabaseClient | null {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || '';
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (!supabaseUrl || !serviceRoleKey) return null;
+
+  return createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' })
+    }
+  });
+}
 
 function createEmptyStore(): WorkspaceStoreData {
   return {
@@ -78,23 +93,13 @@ function persistStore(store: WorkspaceStoreData): void {
   }
 }
 
-export function getClinicWorkspace(tenantId: string): ClinicWorkspaceSnapshot | null {
-  const key = tenantId.trim();
-  if (!key) return null;
-  const store = getStore();
-  return store.clinics[key] ?? null;
-}
-
-export function saveClinicWorkspace(
-  tenantId: string,
-  patch: Partial<ClinicWorkspaceSnapshot>
+function buildClinicSnapshot(
+  key: string,
+  patch: Partial<ClinicWorkspaceSnapshot>,
+  existing: ClinicWorkspaceSnapshot | undefined,
+  nextUpdatedAt: number
 ): ClinicWorkspaceSnapshot {
-  const key = tenantId.trim();
-  const store = getStore();
-  const existing = store.clinics[key];
-  const nextUpdatedAt = Math.max(Date.now(), (existing?.updatedAt ?? 0) + 1);
-
-  const next: ClinicWorkspaceSnapshot = {
+  return {
     tenantId: key,
     tenantName: typeof patch.tenantName === 'string' ? patch.tenantName : existing?.tenantName,
     doctorName: typeof patch.doctorName === 'string' ? patch.doctorName : existing?.doctorName,
@@ -111,29 +116,15 @@ export function saveClinicWorkspace(
       typeof patch.activeBranch === 'string' ? patch.activeBranch : existing?.activeBranch ?? '',
     updatedAt: nextUpdatedAt
   };
-
-  store.clinics[key] = next;
-  persistStore(store);
-  return next;
 }
 
-export function getPharmacyWorkspace(tenantId: string): PharmacyWorkspaceSnapshot | null {
-  const key = tenantId.trim();
-  if (!key) return null;
-  const store = getStore();
-  return store.pharmacies[key] ?? null;
-}
-
-export function savePharmacyWorkspace(
-  tenantId: string,
-  patch: Partial<PharmacyWorkspaceSnapshot>
+function buildPharmacySnapshot(
+  key: string,
+  patch: Partial<PharmacyWorkspaceSnapshot>,
+  existing: PharmacyWorkspaceSnapshot | undefined,
+  nextUpdatedAt: number
 ): PharmacyWorkspaceSnapshot {
-  const key = tenantId.trim();
-  const store = getStore();
-  const existing = store.pharmacies[key];
-  const nextUpdatedAt = Math.max(Date.now(), (existing?.updatedAt ?? 0) + 1);
-
-  const next: PharmacyWorkspaceSnapshot = {
+  return {
     tenantId: key,
     storeName: typeof patch.storeName === 'string' ? patch.storeName : existing?.storeName,
     inventory: Array.isArray(patch.inventory) ? patch.inventory : existing?.inventory ?? [],
@@ -153,10 +144,272 @@ export function savePharmacyWorkspace(
     salesHistory: Array.isArray(patch.salesHistory) ? patch.salesHistory : existing?.salesHistory ?? [],
     updatedAt: nextUpdatedAt
   };
+}
 
+export function getClinicWorkspace(tenantId: string): ClinicWorkspaceSnapshot | null {
+  const key = tenantId.trim();
+  if (!key) return null;
+  const store = getStore();
+  return store.clinics[key] ?? null;
+}
+
+export function saveClinicWorkspace(
+  tenantId: string,
+  patch: Partial<ClinicWorkspaceSnapshot>
+): ClinicWorkspaceSnapshot {
+  const key = tenantId.trim();
+  const store = getStore();
+  const existing = store.clinics[key];
+  const nextUpdatedAt = Math.max(Date.now(), (existing?.updatedAt ?? 0) + 1);
+  const next = buildClinicSnapshot(key, patch, existing, nextUpdatedAt);
+  store.clinics[key] = next;
+  persistStore(store);
+  return next;
+}
+
+export async function getClinicWorkspacePersistent(
+  tenantId: string
+): Promise<ClinicWorkspaceSnapshot | null> {
+  const key = tenantId.trim();
+  if (!key) return null;
+
+  const localSnap = getClinicWorkspace(key);
+  const supabase = UUID_REGEX.test(key) ? getNoStoreAdminSupabase() : null;
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('tenants')
+        .select('id, name, settings')
+        .eq('id', key)
+        .maybeSingle();
+
+      if (!error && data && data.settings && typeof data.settings === 'object') {
+        const settings = data.settings as Record<string, unknown>;
+        const remote = settings.workspace_sync as ClinicWorkspaceSnapshot | undefined;
+        if (remote && typeof remote === 'object' && typeof remote.updatedAt === 'number') {
+          if (!localSnap || remote.updatedAt >= localSnap.updatedAt) {
+            const store = getStore();
+            store.clinics[key] = remote;
+            persistStore(store);
+            return remote;
+          }
+        }
+      }
+    } catch {
+      // Fallback to local temp store
+    }
+  }
+
+  return localSnap;
+}
+
+export async function saveClinicWorkspacePersistent(
+  tenantId: string,
+  patch: Partial<ClinicWorkspaceSnapshot>
+): Promise<{ snapshot: ClinicWorkspaceSnapshot; supabaseSynced: boolean }> {
+  const key = tenantId.trim();
+  const store = getStore();
+  const localExisting = store.clinics[key];
+  const supabase = UUID_REGEX.test(key) ? getNoStoreAdminSupabase() : null;
+
+  let dbSettings: Record<string, unknown> = {};
+  let dbExisting: ClinicWorkspaceSnapshot | undefined;
+  let supabaseSynced = false;
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('tenants')
+        .select('id, name, settings')
+        .eq('id', key)
+        .maybeSingle();
+
+      if (!error && data) {
+        dbSettings =
+          data.settings && typeof data.settings === 'object'
+            ? (data.settings as Record<string, unknown>)
+            : {};
+        const maybeSync = dbSettings.workspace_sync as ClinicWorkspaceSnapshot | undefined;
+        if (maybeSync && typeof maybeSync === 'object') {
+          dbExisting = maybeSync;
+        }
+      }
+    } catch {
+      // Continue with local cache if read fails
+    }
+  }
+
+  const baseExisting =
+    dbExisting && (!localExisting || (dbExisting.updatedAt ?? 0) >= (localExisting.updatedAt ?? 0))
+      ? dbExisting
+      : localExisting;
+
+  const nextUpdatedAt = Math.max(
+    Date.now(),
+    (dbExisting?.updatedAt ?? 0) + 1,
+    (localExisting?.updatedAt ?? 0) + 1
+  );
+
+  const next = buildClinicSnapshot(key, patch, baseExisting, nextUpdatedAt);
+
+  store.clinics[key] = next;
+  persistStore(store);
+
+  if (supabase) {
+    try {
+      const { error } = await supabase
+        .from('tenants')
+        .update({
+          settings: {
+            ...dbSettings,
+            workspace_sync: next
+          }
+        })
+        .eq('id', key);
+
+      if (!error) {
+        supabaseSynced = true;
+      }
+    } catch {
+      // Temp disk/in-memory cache remains up to date
+    }
+  }
+
+  return { snapshot: next, supabaseSynced };
+}
+
+export function getPharmacyWorkspace(tenantId: string): PharmacyWorkspaceSnapshot | null {
+  const key = tenantId.trim();
+  if (!key) return null;
+  const store = getStore();
+  return store.pharmacies[key] ?? null;
+}
+
+export function savePharmacyWorkspace(
+  tenantId: string,
+  patch: Partial<PharmacyWorkspaceSnapshot>
+): PharmacyWorkspaceSnapshot {
+  const key = tenantId.trim();
+  const store = getStore();
+  const existing = store.pharmacies[key];
+  const nextUpdatedAt = Math.max(Date.now(), (existing?.updatedAt ?? 0) + 1);
+  const next = buildPharmacySnapshot(key, patch, existing, nextUpdatedAt);
   store.pharmacies[key] = next;
   persistStore(store);
   return next;
+}
+
+export async function getPharmacyWorkspacePersistent(
+  tenantId: string
+): Promise<PharmacyWorkspaceSnapshot | null> {
+  const key = tenantId.trim();
+  if (!key) return null;
+
+  const localSnap = getPharmacyWorkspace(key);
+  const supabase = UUID_REGEX.test(key) ? getNoStoreAdminSupabase() : null;
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('tenants')
+        .select('id, name, settings')
+        .eq('id', key)
+        .maybeSingle();
+
+      if (!error && data && data.settings && typeof data.settings === 'object') {
+        const settings = data.settings as Record<string, unknown>;
+        const remote = settings.pharmacy_sync as PharmacyWorkspaceSnapshot | undefined;
+        if (remote && typeof remote === 'object' && typeof remote.updatedAt === 'number') {
+          if (!localSnap || remote.updatedAt >= localSnap.updatedAt) {
+            const store = getStore();
+            store.pharmacies[key] = remote;
+            persistStore(store);
+            return remote;
+          }
+        }
+      }
+    } catch {
+      // Fallback to local temp store
+    }
+  }
+
+  return localSnap;
+}
+
+export async function savePharmacyWorkspacePersistent(
+  tenantId: string,
+  patch: Partial<PharmacyWorkspaceSnapshot>
+): Promise<{ snapshot: PharmacyWorkspaceSnapshot; supabaseSynced: boolean }> {
+  const key = tenantId.trim();
+  const store = getStore();
+  const localExisting = store.pharmacies[key];
+  const supabase = UUID_REGEX.test(key) ? getNoStoreAdminSupabase() : null;
+
+  let dbSettings: Record<string, unknown> = {};
+  let dbExisting: PharmacyWorkspaceSnapshot | undefined;
+  let supabaseSynced = false;
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('tenants')
+        .select('id, name, settings')
+        .eq('id', key)
+        .maybeSingle();
+
+      if (!error && data) {
+        dbSettings =
+          data.settings && typeof data.settings === 'object'
+            ? (data.settings as Record<string, unknown>)
+            : {};
+        const maybeSync = dbSettings.pharmacy_sync as PharmacyWorkspaceSnapshot | undefined;
+        if (maybeSync && typeof maybeSync === 'object') {
+          dbExisting = maybeSync;
+        }
+      }
+    } catch {
+      // Continue with local cache if read fails
+    }
+  }
+
+  const baseExisting =
+    dbExisting && (!localExisting || (dbExisting.updatedAt ?? 0) >= (localExisting.updatedAt ?? 0))
+      ? dbExisting
+      : localExisting;
+
+  const nextUpdatedAt = Math.max(
+    Date.now(),
+    (dbExisting?.updatedAt ?? 0) + 1,
+    (localExisting?.updatedAt ?? 0) + 1
+  );
+
+  const next = buildPharmacySnapshot(key, patch, baseExisting, nextUpdatedAt);
+
+  store.pharmacies[key] = next;
+  persistStore(store);
+
+  if (supabase) {
+    try {
+      const { error } = await supabase
+        .from('tenants')
+        .update({
+          settings: {
+            ...dbSettings,
+            pharmacy_sync: next
+          }
+        })
+        .eq('id', key);
+
+      if (!error) {
+        supabaseSynced = true;
+      }
+    } catch {
+      // Keep local cache updated
+    }
+  }
+
+  return { snapshot: next, supabaseSynced };
 }
 
 export function findConsultationByToken(tokenId: string): {
@@ -185,6 +438,54 @@ export function findConsultationByToken(tokenId: string): {
     }
   }
   return null;
+}
+
+export async function findConsultationByTokenPersistent(tokenId: string): Promise<{
+  clinicName: string;
+  doctorName: string;
+  record: Record<string, unknown>;
+} | null> {
+  const needle = tokenId.trim().toUpperCase();
+  if (!needle) return null;
+
+  const supabase = getNoStoreAdminSupabase();
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('tenants')
+        .select('id, name, settings')
+        .eq('type', 'clinic');
+
+      if (!error && Array.isArray(data)) {
+        for (const row of data) {
+          const settings =
+            row.settings && typeof row.settings === 'object'
+              ? (row.settings as Record<string, unknown>)
+              : null;
+          const ws = settings?.workspace_sync as ClinicWorkspaceSnapshot | undefined;
+          if (!ws || !Array.isArray(ws.history)) continue;
+          for (const item of ws.history) {
+            if (!item || typeof item !== 'object') continue;
+            const rec = item as Record<string, unknown>;
+            const dispenseToken =
+              typeof rec.dispenseTokenId === 'string' ? rec.dispenseTokenId.trim().toUpperCase() : '';
+            const queueToken = typeof rec.token === 'string' ? rec.token.trim().toUpperCase() : '';
+            if (dispenseToken === needle || queueToken === needle) {
+              return {
+                clinicName: ws.tenantName || String(row.name || 'Partner Hospital / Clinic'),
+                doctorName: ws.doctorName || 'Attending Doctor',
+                record: rec
+              };
+            }
+          }
+        }
+      }
+    } catch {
+      // Fallback to local store
+    }
+  }
+
+  return findConsultationByToken(tokenId);
 }
 
 export function deleteClinicWorkspaceForTest(tenantId: string): void {

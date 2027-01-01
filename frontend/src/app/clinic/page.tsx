@@ -193,6 +193,7 @@ export default function ClinicDashboard() {
       const res = await fetch('/api/clinic/workspace', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
         keepalive: true,
         body: JSON.stringify({
           action: 'sync_state',
@@ -403,11 +404,17 @@ export default function ClinicDashboard() {
 
     let disposed = false;
 
+    const hasMeaningfulClinicData = (p: Record<string, unknown> | null): boolean => {
+      if (!p) return false;
+      const keys = ['patients', 'queue', 'history', 'labOrders', 'referrals', 'cashbook', 'broadcastLogs', 'branches'];
+      return keys.some((k) => Array.isArray(p[k]) && (p[k] as unknown[]).length > 0);
+    };
+
     const pullClinicWorkspaceFromServer = async (seedIfEmpty = false) => {
       const pollSeq = mutationSeqRef.current;
       try {
         const res = await fetch(
-          `/api/clinic/workspace?tenantId=${encodeURIComponent(currentTenantId)}`,
+          `/api/clinic/workspace?tenantId=${encodeURIComponent(currentTenantId)}&_ts=${Date.now()}`,
           { cache: 'no-store' }
         );
         if (!res.ok || disposed) return;
@@ -424,8 +431,8 @@ export default function ClinicDashboard() {
               JSON.stringify({ ...serverWorkspace, timestamp: serverWorkspace.updatedAt })
             );
           }
-        } else if (seedIfEmpty && initialPayload) {
-          await pushClinicWorkspaceToServer(currentTenantId, initialPayload);
+        } else if (seedIfEmpty && hasMeaningfulClinicData(initialPayload)) {
+          await pushClinicWorkspaceToServer(currentTenantId, initialPayload!);
         }
       } catch (err) {
         console.warn('Cross-device clinic poll error:', err);
@@ -438,7 +445,7 @@ export default function ClinicDashboard() {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
         void pullClinicWorkspaceFromServer(false);
       }
-    }, 2500);
+    }, 1500);
 
     const handleVisibilityOrFocus = () => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {

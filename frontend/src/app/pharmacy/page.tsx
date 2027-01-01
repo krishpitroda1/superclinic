@@ -191,6 +191,7 @@ export default function PharmacyDashboard() {
       const res = await fetch('/api/pharmacy/workspace', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
         keepalive: true,
         body: JSON.stringify({
           action: 'sync_state',
@@ -336,11 +337,20 @@ export default function PharmacyDashboard() {
 
     let disposed = false;
 
+    const hasMeaningfulPharmacyData = (p: Record<string, unknown> | null): boolean => {
+      if (!p) return false;
+      return (
+        (Array.isArray(p.inventory) && p.inventory.length > 0) ||
+        (Array.isArray(p.salesHistory) && p.salesHistory.length > 0) ||
+        (typeof p.totalBillsIssued === 'number' && p.totalBillsIssued > 0)
+      );
+    };
+
     const pullPharmacyWorkspaceFromServer = async (seedIfEmpty = false) => {
       const pollSeq = mutationSeqRef.current;
       try {
         const res = await fetch(
-          `/api/pharmacy/workspace?tenantId=${encodeURIComponent(tid)}`,
+          `/api/pharmacy/workspace?tenantId=${encodeURIComponent(tid)}&_ts=${Date.now()}`,
           { cache: 'no-store' }
         );
         if (!res.ok || disposed) return;
@@ -367,8 +377,8 @@ export default function PharmacyDashboard() {
               JSON.stringify({ ...serverWorkspace, cart: existingCart })
             );
           }
-        } else if (seedIfEmpty && initialServerPayload) {
-          await pushPharmacyWorkspaceToServer(tid, initialServerPayload);
+        } else if (seedIfEmpty && hasMeaningfulPharmacyData(initialServerPayload)) {
+          await pushPharmacyWorkspaceToServer(tid, initialServerPayload!);
         }
       } catch (err) {
         console.warn('Cross-device pharmacy poll error:', err);
@@ -381,7 +391,7 @@ export default function PharmacyDashboard() {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
         void pullPharmacyWorkspaceFromServer(false);
       }
-    }, 2500);
+    }, 1500);
 
     const handleVisibilityOrFocus = () => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {

@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   deletePharmacyWorkspaceForTest,
-  findConsultationByToken,
-  getPharmacyWorkspace,
-  savePharmacyWorkspace
+  findConsultationByTokenPersistent,
+  getPharmacyWorkspacePersistent,
+  savePharmacyWorkspacePersistent
 } from '@/lib/serverWorkspaceStore';
+
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 function maskPatientName(rawName: unknown): string {
   if (typeof rawName !== 'string' || !rawName.trim()) return 'P***';
@@ -19,11 +22,11 @@ export async function GET(req: NextRequest) {
   try {
     const lookupToken = req.nextUrl.searchParams.get('lookupToken')?.trim() || '';
     if (lookupToken) {
-      const hit = findConsultationByToken(lookupToken);
+      const hit = await findConsultationByTokenPersistent(lookupToken);
       if (!hit) {
         return NextResponse.json(
           { success: true, found: false, prescription: null },
-          { headers: { 'Cache-Control': 'no-store' } }
+          { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
         );
       }
 
@@ -44,7 +47,7 @@ export async function GET(req: NextRequest) {
             expires_at: 'Valid for 30 Days'
           }
         },
-        { headers: { 'Cache-Control': 'no-store' } }
+        { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
       );
     }
 
@@ -53,14 +56,14 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Missing tenantId or lookupToken parameter' }, { status: 400 });
     }
 
-    const workspace = getPharmacyWorkspace(tenantId);
+    const workspace = await getPharmacyWorkspacePersistent(tenantId);
     return NextResponse.json(
       {
         success: true,
         workspace,
         updatedAt: workspace?.updatedAt ?? 0
       },
-      { headers: { 'Cache-Control': 'no-store' } }
+      { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
     );
   } catch (err) {
     console.error('Pharmacy workspace GET error:', err);
@@ -89,16 +92,17 @@ export async function POST(req: NextRequest) {
       if (typeof tenantId !== 'string' || !tenantId.trim() || !payload) {
         return NextResponse.json({ error: 'Missing tenantId or payload' }, { status: 400 });
       }
-      const saved = savePharmacyWorkspace(tenantId, payload);
+      const { snapshot, supabaseSynced } = await savePharmacyWorkspacePersistent(tenantId, payload);
       return NextResponse.json(
         {
           success: true,
           action,
-          workspace: saved,
-          updatedAt: saved.updatedAt,
+          supabaseSynced,
+          workspace: snapshot,
+          updatedAt: snapshot.updatedAt,
           timestamp: new Date().toISOString()
         },
-        { headers: { 'Cache-Control': 'no-store' } }
+        { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
       );
     }
 

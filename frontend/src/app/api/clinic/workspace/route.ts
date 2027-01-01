@@ -3,9 +3,12 @@ import { getAdminSupabase } from '@/lib/supabase';
 import { callBackendService } from '@/lib/backendClient';
 import {
   deleteClinicWorkspaceForTest,
-  getClinicWorkspace,
-  saveClinicWorkspace
+  getClinicWorkspacePersistent,
+  saveClinicWorkspacePersistent
 } from '@/lib/serverWorkspaceStore';
+
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -16,14 +19,14 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Missing tenantId parameter' }, { status: 400 });
     }
 
-    const workspace = getClinicWorkspace(tenantId);
+    const workspace = await getClinicWorkspacePersistent(tenantId);
     return NextResponse.json(
       {
         success: true,
         workspace,
         updatedAt: workspace?.updatedAt ?? 0
       },
-      { headers: { 'Cache-Control': 'no-store' } }
+      { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
     );
   } catch (err) {
     console.error('Clinic workspace GET error:', err);
@@ -52,16 +55,17 @@ export async function POST(req: NextRequest) {
       if (typeof tenantId !== 'string' || !tenantId.trim() || !payload) {
         return NextResponse.json({ error: 'Missing tenantId or payload' }, { status: 400 });
       }
-      const saved = saveClinicWorkspace(tenantId, payload);
+      const { snapshot, supabaseSynced } = await saveClinicWorkspacePersistent(tenantId, payload);
       return NextResponse.json(
         {
           success: true,
           action,
-          workspace: saved,
-          updatedAt: saved.updatedAt,
+          supabaseSynced,
+          workspace: snapshot,
+          updatedAt: snapshot.updatedAt,
           timestamp: new Date().toISOString()
         },
-        { headers: { 'Cache-Control': 'no-store' } }
+        { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
       );
     }
 
